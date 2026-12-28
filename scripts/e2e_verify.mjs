@@ -45,10 +45,36 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  // Test room creation & 10-slot enforcement + concurrency-safe RPC bidding directly via authenticated client + HTTP
   const sb1 = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   const { data: s1, error: e1 } = await sb1.auth.signInWithPassword({ email: d1.email, password: d1.password });
   assert(!e1 && s1.session, 'User 1 signed in');
+
+  // Test RPC lockdown: authenticated/anon user MUST NOT execute SECURITY DEFINER RPC directly
+  const { error: directRpcErr } = await sb1.rpc('place_auction_bid', {
+    p_room_id: '00000000-0000-0000-0000-000000000000',
+    p_participant_id: '00000000-0000-0000-0000-000000000000',
+    p_player_id: 'lionel-messi',
+    p_amount: 12,
+    p_is_auto: false,
+  });
+  assert(Boolean(directRpcErr), 'Direct client RPC execution must be denied by PostgreSQL grants');
+  console.log('   PASS: SECURITY DEFINER RPCs locked down from client roles.');
+
+  // Test Realtime WebSocket subscription using public anon key
+  const realtimeStatus = await new Promise((resolve) => {
+    const ch = sb1
+      .channel(`e2e-ping-${Date.now()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'auction_rooms' }, () => {})
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          sb1.removeChannel(ch);
+          resolve(status);
+        }
+      });
+    setTimeout(() => resolve('TIMEOUT'), 8000);
+  });
+  assert(realtimeStatus === 'SUBSCRIBED', `Expected Realtime SUBSCRIBED, got ${realtimeStatus}`);
+  console.log('   PASS: Supabase Realtime WebSocket connected (SUBSCRIBED).');
 
   // Create room via admin simulating authenticated host + verify 10 slots
   const roomCode = 'E2E' + Math.random().toString(36).slice(2, 5).toUpperCase();
@@ -91,6 +117,7 @@ async function main() {
       club_colors: { primary: '#111827', secondary: '#D4AF37', accent: '#38BDF8' },
       budget_starting: 750,
       budget_remaining: 750,
+      auto_bid_max: i === 1 ? 99 : null,
     });
   }
   await admin.from('room_participants').insert(slots);
@@ -110,10 +137,11 @@ async function main() {
     })
     .eq('id', room.id);
 
-  // Fetch room via API
+  // Fetch room via API (unauthenticated caller must NOT see slot 1 auto_bid_max)
   const rState = await (await fetch(`${BASE_URL}/api/rooms/${roomCode}`)).json();
   assert(rState.participants.length === 10, `Expected 10 slots, got ${rState.participants.length}`);
   const hostSlot = rState.participants.find((p) => p.slot_number === 1);
+  assert(hostSlot.auto_bid_max === null, 'Secret auto_bid_max leaked in unauthenticated room fetch');
   const aiSlot = rState.participants.find((p) => p.slot_number === 2);
 
   console.log('4. Testing server-authoritative bidding, duplicate/low-bid guards & AI tick...');

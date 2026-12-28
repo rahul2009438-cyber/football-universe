@@ -67,11 +67,16 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ code: 
         : Promise.resolve({ data: null }),
     ]);
 
-    const myParticipant = user ? (participants ?? []).find((p) => p.user_id === user.id) ?? null : null;
+    const safeParticipants = (participants ?? []).map((p) => ({
+      ...p,
+      auto_bid_max: user && p.user_id === user.id ? p.auto_bid_max : null,
+    }));
+
+    const myParticipant = user ? safeParticipants.find((p) => p.user_id === user.id) ?? null : null;
 
     return NextResponse.json({
       room,
-      participants: participants ?? [],
+      participants: safeParticipants,
       purchases: purchases ?? [],
       bids: bids ?? [],
       messages: (messages ?? []).reverse(),

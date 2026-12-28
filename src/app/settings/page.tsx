@@ -47,8 +47,9 @@ export default function SettingsPage() {
         </div>
         <ul className="list-disc space-y-1.5 pl-5 text-xs text-zinc-300">
           <li>
-            <strong>Verified Core Dataset:</strong> Player profiles, nationalities, career context, and portraits are sourced
-            from the Wikipedia REST/Action API &amp; Wikimedia Commons with explicit attribution and licensing metadata.
+            <strong>Verified Core Dataset (116-Player Scope):</strong> Contains 116 verified active pros &amp; retired
+            legends across 31 clubs and 13 competitions sourced from the Wikipedia REST/Action API &amp; Wikimedia Commons
+            with explicit attribution and licensing metadata (not claimed as an exhaustive worldwide directory).
           </li>
           <li>
             <strong>Zero OVR Policy:</strong> Football Universe enforces a strict no-OVR architecture across database schema,
