@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Award, ExternalLink, Shield, Sparkles } from 'lucide-react';
+import { ClubCrest } from '@/components/ClubCrest';
 import { CARD_CATEGORY_STYLES, POSITION_COLORS, isoToFlag } from '@/lib/constants';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Player } from '@/types/football';
+import type { Club, Player } from '@/types/football';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,17 +15,22 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
   if (!data) notFound();
 
   const player = data as Player;
+  const { data: clubData } = player.club_id
+    ? await admin.from('clubs').select('*').eq('id', player.club_id).maybeSingle()
+    : { data: null };
+  const club = (clubData as Club | null) ?? null;
+
   const style = CARD_CATEGORY_STYLES[player.card_category] ?? CARD_CATEGORY_STYLES.Common;
   const posStyle = POSITION_COLORS[player.position] ?? POSITION_COLORS.MID;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <Link href="/players" className="inline-flex items-center gap-2 text-xs font-bold text-zinc-400 hover:text-white">
+      <Link href="/players" className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white">
         <ArrowLeft className="h-4 w-4" />
         Back to Global Player Collection
       </Link>
 
-      <div className={`overflow-hidden rounded-3xl border ${style.border} bg-gradient-to-br ${style.bg} p-6 sm:p-8`}>
+      <div className={`overflow-hidden rounded-3xl border-2 ${style.border} bg-gradient-to-br ${style.bg} p-6 text-white shadow-2xl sm:p-8`}>
         <div className="grid gap-8 md:grid-cols-12">
           <div className="md:col-span-5">
             <div className="relative h-80 overflow-hidden rounded-2xl border border-white/15 bg-zinc-950">
@@ -32,7 +38,7 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
                 <img
                   src={player.portrait_url}
                   alt={player.full_name}
-                  className="h-full w-full object-cover object-top"
+                  className="h-full w-full object-cover object-[50%_15%]"
                 />
               ) : (
                 <div className="flex h-full items-center justify-center">
@@ -40,8 +46,8 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
                 </div>
               )}
             </div>
-            <p className="mt-2 text-[11px] text-zinc-400">
-              Image License: <strong className="text-zinc-200">{player.image_license}</strong>
+            <p className="mt-2 text-[11px] text-zinc-300">
+              Image License: <strong className="text-white">{player.image_license}</strong>
               {player.image_attribution ? ` · ${player.image_attribution}` : ''}
             </p>
           </div>
@@ -60,11 +66,14 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
               </span>
             </div>
 
-            <div>
-              <h1 className="text-3xl font-black text-white">{player.full_name}</h1>
-              <p className="mt-1 text-sm font-semibold text-amber-300">
-                {player.attributes.tactical_role ?? `${player.position} Specialist`}
-              </p>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-black text-white">{player.full_name}</h1>
+                <p className="mt-1 text-sm font-semibold text-amber-300">
+                  {player.attributes.tactical_role ?? `${player.position} Specialist`}
+                </p>
+              </div>
+              <ClubCrest club={club} fallbackName={player.club_name} size="md" />
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -77,11 +86,11 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
                 <p className="mt-0.5 text-sm font-bold text-white">{player.league_name}</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-black/35 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-zinc-400">Auction Base Value</p>
+                <p className="text-[10px] uppercase tracking-wider text-zinc-400">Market Base Value</p>
                 <p className="mt-0.5 text-sm font-extrabold text-amber-300">€{player.base_auction_value}M</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-black/35 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-zinc-400">Era</p>
+                <p className="text-[10px] uppercase tracking-wider text-zinc-400">Era / Age</p>
                 <p className="mt-0.5 text-sm font-bold text-white">
                   {player.is_retired ? 'Retired Legend' : player.age ? `Active · Age ${player.age}` : 'Active Pro'}
                 </p>
@@ -114,10 +123,10 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
               </div>
             )}
 
-            {player.attributes.honors_context && (
+            {(player.career_info || player.attributes.honors_context) && (
               <div className="rounded-xl border border-white/10 bg-black/35 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Honors &amp; Context</p>
-                <p className="mt-1 text-xs text-zinc-200">{player.attributes.honors_context}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Career &amp; Honors Context</p>
+                <p className="mt-1 text-xs text-zinc-200">{player.career_info || player.attributes.honors_context}</p>
               </div>
             )}
 
