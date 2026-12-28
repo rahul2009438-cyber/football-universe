@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { CheckCircle2, Database, ShieldAlert, Settings } from 'lucide-react';
+import { CheckCircle2, Database, Settings, ShieldAlert } from 'lucide-react';
+import { SettingsClient } from '@/components/SettingsClient';
 
 export default function SettingsPage() {
   const hasGemini = Boolean(process.env.GEMINI_API_KEY);
@@ -8,31 +9,33 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-sky-300">
+        <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-sky-600 dark:text-sky-300">
           <Settings className="h-3.5 w-3.5" />
           Platform Configuration &amp; Data Transparency
         </div>
-        <h1 className="mt-1 text-2xl font-black text-white sm:text-3xl">Settings &amp; Integrations</h1>
+        <h1 className="mt-1 text-2xl font-black text-slate-900 dark:text-white sm:text-3xl">Settings &amp; Integrations</h1>
       </div>
 
+      <SettingsClient />
+
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-white/10 bg-[#0d111a]/95 p-5">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-white">
-            <CheckCircle2 className={`h-4 w-4 ${hasSupabase ? 'text-emerald-400' : 'text-rose-400'}`} />
+        <div className="rounded-2xl border border-slate-200 bg-white/95 p-5 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/95">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+            <CheckCircle2 className={`h-4 w-4 ${hasSupabase ? 'text-emerald-500 dark:text-emerald-400' : 'text-rose-500'}`} />
             Supabase PostgreSQL + Auth + Realtime
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
             Active database &amp; server-authoritative PL/pgSQL auction locking (`place_auction_bid`, `settle_current_lot`)
-            with Row-Level Security enabled.
+            with Row-Level Security enabled (including private `player_watchlists`).
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#0d111a]/95 p-5">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-white">
-            <CheckCircle2 className={`h-4 w-4 ${hasGemini ? 'text-emerald-400' : 'text-amber-400'}`} />
+        <div className="rounded-2xl border border-slate-200 bg-white/95 p-5 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/95">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+            <CheckCircle2 className={`h-4 w-4 ${hasGemini ? 'text-emerald-500 dark:text-emerald-400' : 'text-amber-500'}`} />
             AI Tactical Analysis Engine
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
             {hasGemini
               ? 'Server-side Gemini integration active with deterministic tactical fallback.'
               : 'Deterministic Tactical Engine active (add GEMINI_API_KEY in server env for LLM narrative enrichment).'}
@@ -40,36 +43,39 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-amber-400/25 bg-[#0d111a]/95 p-5 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-extrabold text-amber-300">
+      <div className="space-y-3 rounded-2xl border border-amber-500/35 bg-white/95 p-5 shadow-sm dark:border-amber-400/25 dark:bg-[#0d111a]/95">
+        <div className="flex items-center gap-2 text-sm font-extrabold text-amber-700 dark:text-amber-300">
           <Database className="h-4 w-4" />
-          Global Football Data Sources &amp; Licensing Compliance
+          Football Universe 2.0 Verified Data Sources &amp; Licensing Compliance
         </div>
-        <ul className="list-disc space-y-1.5 pl-5 text-xs text-zinc-300">
+        <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-700 dark:text-zinc-300">
           <li>
-            <strong>Verified Core Dataset (116-Player Scope):</strong> Contains 116 verified active pros &amp; retired
-            legends across 31 clubs and 13 competitions sourced from the Wikipedia REST/Action API &amp; Wikimedia Commons
-            with explicit attribution and licensing metadata (not claimed as an exhaustive worldwide directory).
+            <strong>Verified Player &amp; Club Dataset (660 Players · 50 Clubs · 19 Competitions):</strong> Seeded from
+            verified Wikidata &amp; Wikipedia / Wikimedia Commons records covering active professionals and retired legends
+            across global leagues. Out of 660 player records, 656 carry verified Wikimedia Commons portraits (`6`
+            candidates skipped for missing thumbnails), and 18 clubs carry verified free-licensed Wikimedia Commons crests
+            while 32 clubs display clearly labeled Custom Alternative Club Identities.
           </li>
           <li>
             <strong>Zero OVR Policy:</strong> Football Universe enforces a strict no-OVR architecture across database schema,
-            collectible cards, AI analysis, and post-auction rankings.
+            collectible cards (both Anime &amp; Realistic art styles), AI analysis, and post-auction rankings.
           </li>
           <li>
-            <strong>API-Sports / Commercial Feeds:</strong> Composio API-Sports instant credits were exhausted (`Wallet balance
-            exhausted`). Rather than fabricating unverified records, Football Universe ships with a duplicate-safe{' '}
-            <Link href="/players" className="font-bold text-sky-300 underline">
+            <strong>Commercial Feeds &amp; Scalable Importer:</strong> API-Sports instant credits were exhausted
+            (`Wallet balance exhausted`). Rather than fabricating unverified records, Football Universe ships with a
+            duplicate-safe{' '}
+            <Link href="/players" className="font-bold text-sky-600 underline dark:text-sky-300">
               Authorized JSON Dataset Importer
             </Link>{' '}
-            ready for licensed feeds.
+            capable of scaling to thousands of licensed player records.
           </li>
         </ul>
       </div>
 
-      <div className="rounded-2xl border border-white/10 bg-black/40 p-5 flex items-start gap-3">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
-        <div className="text-xs text-zinc-300 space-y-1">
-          <p className="font-bold text-white">Virtual Currency &amp; Fair Play Rules</p>
+      <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-white/10 dark:bg-black/40">
+        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-sky-600 dark:text-sky-300" />
+        <div className="space-y-1 text-xs text-slate-700 dark:text-zinc-300">
+          <p className="font-bold text-slate-900 dark:text-white">Virtual Currency &amp; Fair Play Rules</p>
           <p>
             All auction budgets use virtual club transfer funds (€M). Real-money wagering, paid loot boxes, and pay-to-win
             mechanics are strictly excluded.
