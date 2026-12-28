@@ -1,0 +1,252 @@
+import type { AIPersonality, CardCategory, Position, RoomConfig } from '@/types/football';
+
+export function isoToFlag(iso2: string): string {
+  const code = iso2.trim().toUpperCase();
+  if (code.length !== 2) return '🌍';
+  return String.fromCodePoint(...[...code].map((c) => 127397 + c.charCodeAt(0)));
+}
+
+export const CARD_CATEGORY_STYLES: Record<
+  CardCategory,
+  {
+    border: string;
+    bg: string;
+    badge: string;
+    glow: string;
+    shimmer: string;
+    textAccent: string;
+  }
+> = {
+  'Gold Elite': {
+    border: 'border-amber-400/60',
+    bg: 'from-amber-950/80 via-zinc-900 to-amber-900/40',
+    badge: 'bg-amber-400/20 text-amber-300 border-amber-400/40',
+    glow: 'shadow-[0_0_28px_-6px_rgba(245,158,11,0.45)]',
+    shimmer: 'from-amber-300/20 via-transparent to-yellow-500/10',
+    textAccent: 'text-amber-300',
+  },
+  Legendary: {
+    border: 'border-orange-300/65',
+    bg: 'from-stone-900 via-amber-950/70 to-zinc-950',
+    badge: 'bg-orange-400/20 text-orange-200 border-orange-300/40',
+    glow: 'shadow-[0_0_28px_-6px_rgba(251,146,60,0.45)]',
+    shimmer: 'from-orange-300/20 via-transparent to-amber-400/15',
+    textAccent: 'text-orange-200',
+  },
+  Icon: {
+    border: 'border-yellow-200/75',
+    bg: 'from-zinc-900 via-stone-800 to-amber-950/80',
+    badge: 'bg-yellow-200/20 text-yellow-100 border-yellow-200/50',
+    glow: 'shadow-[0_0_32px_-4px_rgba(254,240,138,0.45)]',
+    shimmer: 'from-yellow-100/25 via-transparent to-amber-200/15',
+    textAccent: 'text-yellow-100',
+  },
+  'Blue All-Star': {
+    border: 'border-sky-400/60',
+    bg: 'from-slate-900 via-sky-950/80 to-indigo-950/80',
+    badge: 'bg-sky-400/20 text-sky-200 border-sky-400/40',
+    glow: 'shadow-[0_0_28px_-6px_rgba(56,189,248,0.45)]',
+    shimmer: 'from-sky-300/20 via-transparent to-blue-500/15',
+    textAccent: 'text-sky-300',
+  },
+  'Special Edition': {
+    border: 'border-emerald-400/60',
+    bg: 'from-zinc-950 via-emerald-950/75 to-teal-950/80',
+    badge: 'bg-emerald-400/20 text-emerald-200 border-emerald-400/40',
+    glow: 'shadow-[0_0_28px_-6px_rgba(52,211,153,0.4)]',
+    shimmer: 'from-emerald-300/20 via-transparent to-cyan-400/10',
+    textAccent: 'text-emerald-300',
+  },
+  Common: {
+    border: 'border-zinc-500/50',
+    bg: 'from-zinc-900 via-zinc-900 to-slate-900',
+    badge: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/30',
+    glow: 'shadow-[0_0_20px_-8px_rgba(161,161,170,0.3)]',
+    shimmer: 'from-zinc-400/10 via-transparent to-slate-400/10',
+    textAccent: 'text-zinc-200',
+  },
+};
+
+export const POSITION_COLORS: Record<Position, string> = {
+  GK: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+  DEF: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
+  MID: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+  FWD: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
+};
+
+export interface FormationSlot {
+  key: string;
+  label: string;
+  role: Position;
+  x: number; // percentage 0..100 left-to-right
+  y: number; // percentage 0..100 top(attack)-to-bottom(GK)
+}
+
+export const FORMATIONS: Record<string, { name: string; description: string; slots: FormationSlot[] }> = {
+  '4-3-3': {
+    name: '4-3-3',
+    description: 'High wing width, balanced midfield triangle, front-foot pressing.',
+    slots: [
+      { key: 'gk', label: 'GK', role: 'GK', x: 50, y: 88 },
+      { key: 'lb', label: 'LB', role: 'DEF', x: 16, y: 69 },
+      { key: 'lcb', label: 'CB', role: 'DEF', x: 38, y: 73 },
+      { key: 'rcb', label: 'CB', role: 'DEF', x: 62, y: 73 },
+      { key: 'rb', label: 'RB', role: 'DEF', x: 84, y: 69 },
+      { key: 'lcm', label: 'CM', role: 'MID', x: 28, y: 47 },
+      { key: 'cdm', label: 'CDM', role: 'MID', x: 50, y: 54 },
+      { key: 'rcm', label: 'CM', role: 'MID', x: 72, y: 47 },
+      { key: 'lw', label: 'LW', role: 'FWD', x: 20, y: 21 },
+      { key: 'st', label: 'ST', role: 'FWD', x: 50, y: 15 },
+      { key: 'rw', label: 'RW', role: 'FWD', x: 80, y: 21 },
+    ],
+  },
+  '4-4-2': {
+    name: '4-4-2',
+    description: 'Classic twin-striker partnership with compact two-bank structure.',
+    slots: [
+      { key: 'gk', label: 'GK', role: 'GK', x: 50, y: 88 },
+      { key: 'lb', label: 'LB', role: 'DEF', x: 16, y: 70 },
+      { key: 'lcb', label: 'CB', role: 'DEF', x: 38, y: 73 },
+      { key: 'rcb', label: 'CB', role: 'DEF', x: 62, y: 73 },
+      { key: 'rb', label: 'RB', role: 'DEF', x: 84, y: 70 },
+      { key: 'lm', label: 'LM', role: 'MID', x: 16, y: 45 },
+      { key: 'lcm', label: 'CM', role: 'MID', x: 39, y: 49 },
+      { key: 'rcm', label: 'CM', role: 'MID', x: 61, y: 49 },
+      { key: 'rm', label: 'RM', role: 'MID', x: 84, y: 45 },
+      { key: 'lst', label: 'ST', role: 'FWD', x: 38, y: 18 },
+      { key: 'rst', label: 'ST', role: 'FWD', x: 62, y: 18 },
+    ],
+  },
+  '4-2-3-1': {
+    name: '4-2-3-1',
+    description: 'Double pivot protection feeding a creative #10 and wide runners.',
+    slots: [
+      { key: 'gk', label: 'GK', role: 'GK', x: 50, y: 88 },
+      { key: 'lb', label: 'LB', role: 'DEF', x: 16, y: 70 },
+      { key: 'lcb', label: 'CB', role: 'DEF', x: 38, y: 74 },
+      { key: 'rcb', label: 'CB', role: 'DEF', x: 62, y: 74 },
+      { key: 'rb', label: 'RB', role: 'DEF', x: 84, y: 70 },
+      { key: 'ldm', label: 'CDM', role: 'MID', x: 37, y: 55 },
+      { key: 'rdm', label: 'CDM', role: 'MID', x: 63, y: 55 },
+      { key: 'lam', label: 'LW', role: 'FWD', x: 20, y: 34 },
+      { key: 'cam', label: 'CAM', role: 'MID', x: 50, y: 35 },
+      { key: 'ram', label: 'RW', role: 'FWD', x: 80, y: 34 },
+      { key: 'st', label: 'ST', role: 'FWD', x: 50, y: 14 },
+    ],
+  },
+  '3-5-2': {
+    name: '3-5-2',
+    description: 'Three-back stability with wing-back overloads and twin strikers.',
+    slots: [
+      { key: 'gk', label: 'GK', role: 'GK', x: 50, y: 88 },
+      { key: 'lcb', label: 'CB', role: 'DEF', x: 27, y: 72 },
+      { key: 'ccb', label: 'CB', role: 'DEF', x: 50, y: 74 },
+      { key: 'rcb', label: 'CB', role: 'DEF', x: 73, y: 72 },
+      { key: 'lwb', label: 'LWB', role: 'DEF', x: 13, y: 49 },
+      { key: 'lcm', label: 'CM', role: 'MID', x: 34, y: 49 },
+      { key: 'cam', label: 'CAM', role: 'MID', x: 50, y: 38 },
+      { key: 'rcm', label: 'CM', role: 'MID', x: 66, y: 49 },
+      { key: 'rwb', label: 'RWB', role: 'DEF', x: 87, y: 49 },
+      { key: 'lst', label: 'ST', role: 'FWD', x: 38, y: 17 },
+      { key: 'rst', label: 'ST', role: 'FWD', x: 62, y: 17 },
+    ],
+  },
+  '4-1-2-1-2': {
+    name: '4-1-2-1-2',
+    description: 'Midfield diamond mastery dominating central zones and two strikers.',
+    slots: [
+      { key: 'gk', label: 'GK', role: 'GK', x: 50, y: 88 },
+      { key: 'lb', label: 'LB', role: 'DEF', x: 16, y: 70 },
+      { key: 'lcb', label: 'CB', role: 'DEF', x: 38, y: 73 },
+      { key: 'rcb', label: 'CB', role: 'DEF', x: 62, y: 73 },
+      { key: 'rb', label: 'RB', role: 'DEF', x: 84, y: 70 },
+      { key: 'cdm', label: 'CDM', role: 'MID', x: 50, y: 58 },
+      { key: 'lcm', label: 'CM', role: 'MID', x: 29, y: 45 },
+      { key: 'rcm', label: 'CM', role: 'MID', x: 71, y: 45 },
+      { key: 'cam', label: 'CAM', role: 'MID', x: 50, y: 32 },
+      { key: 'lst', label: 'ST', role: 'FWD', x: 38, y: 16 },
+      { key: 'rst', label: 'ST', role: 'FWD', x: 62, y: 16 },
+    ],
+  },
+};
+
+export const AI_PERSONALITIES: {
+  name: AIPersonality;
+  description: string;
+  weights: { GK: number; DEF: number; MID: number; FWD: number };
+  aggression: number;
+  legendAffinity: number;
+  youthAffinity: number;
+}[] = [
+  {
+    name: 'Aggressive Buyer',
+    description: 'Pushes early marquee auctions hard and fights for star names.',
+    weights: { GK: 0.9, DEF: 0.95, MID: 1.15, FWD: 1.25 },
+    aggression: 1.32,
+    legendAffinity: 1.15,
+    youthAffinity: 1.0,
+  },
+  {
+    name: 'Budget Strategist',
+    description: 'Hunts undervalued role fits and preserves capital for late steals.',
+    weights: { GK: 1.0, DEF: 1.1, MID: 1.1, FWD: 0.95 },
+    aggression: 0.85,
+    legendAffinity: 0.9,
+    youthAffinity: 1.15,
+  },
+  {
+    name: 'Defensive Specialist',
+    description: 'Prioritizes elite centre-backs, full-backs, and commanding keepers.',
+    weights: { GK: 1.3, DEF: 1.35, MID: 1.0, FWD: 0.85 },
+    aggression: 1.05,
+    legendAffinity: 1.05,
+    youthAffinity: 1.0,
+  },
+  {
+    name: 'Attacking Specialist',
+    description: 'Builds devastating frontlines and creative #10 combinations.',
+    weights: { GK: 0.85, DEF: 0.85, MID: 1.15, FWD: 1.38 },
+    aggression: 1.2,
+    legendAffinity: 1.1,
+    youthAffinity: 1.1,
+  },
+  {
+    name: 'Balanced Manager',
+    description: 'Maintains strict spine coverage across every line and bench depth.',
+    weights: { GK: 1.05, DEF: 1.05, MID: 1.08, FWD: 1.05 },
+    aggression: 1.0,
+    legendAffinity: 1.0,
+    youthAffinity: 1.05,
+  },
+  {
+    name: 'Youth Development Manager',
+    description: 'Targets high-upside young stars and dynamic pressing profiles.',
+    weights: { GK: 0.95, DEF: 1.0, MID: 1.15, FWD: 1.15 },
+    aggression: 1.02,
+    legendAffinity: 0.72,
+    youthAffinity: 1.4,
+  },
+  {
+    name: 'Legendary Squad Builder',
+    description: 'Chases World Icons and Legendary icons to anchor the dressing room.',
+    weights: { GK: 1.0, DEF: 1.0, MID: 1.1, FWD: 1.15 },
+    aggression: 1.15,
+    legendAffinity: 1.45,
+    youthAffinity: 0.85,
+  },
+];
+
+export const DEFAULT_ROOM_CONFIG: RoomConfig = {
+  starting_budget: 750,
+  squad_size: 15,
+  starting_bid: 12,
+  bid_increment: 4,
+  countdown_seconds: 22,
+  min_gk: 1,
+  min_def: 4,
+  min_mid: 3,
+  min_fwd: 3,
+  allowed_leagues: [],
+  allowed_categories: [],
+  player_pool_size: 40,
+};
