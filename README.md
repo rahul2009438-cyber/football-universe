@@ -12,7 +12,7 @@
 
 1. **9-Section Navigation + Dark/Light Theme:** Home, My Club, Player Collection, Live Auction, Squad Builder, AI Manager, Rankings, Profile, Settings — complete with persistent Dark & Light mode.
 2. **Verified Player & Club Database (`660` Players · `50` Clubs · `19` Competitions):**
-   - Seeded with **660 verified unique players** (`656` with verified Wikimedia Commons portraits; `6` candidates skipped due to missing thumbnails, logged in `scripts/seed_report.json`).
+   - Seeded with **660 verified unique players** (`660` with verified Wikimedia Commons portraits; `6` extra candidates skipped due to missing thumbnails, logged in `scripts/seed_report.json`).
    - Covers **50 global clubs** (`18` verified free-licensed Wikimedia Commons crests + `32` clearly labeled Custom Alternative Club Identities) across **19 competitions**, plus an **Authorized JSON Dataset Importer** (`/api/players/import`).
 3. **Collectible Card Art Studio (Anime Default + Realistic Mode):** Consistent head-safe portrait framing (`object-[50%_15%]`), rarity tiers (`Legendary`, `Icon`, `Gold Elite`, `Blue All-Star`, `Special Edition`, `Common`), and toggleable Anime / Realistic rendering.
 4. **Three Auction Game Modes (`10` Occupied Slots Always):**

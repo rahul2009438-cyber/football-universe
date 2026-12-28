@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
         is_retired: p.is_retired,
         era: p.is_retired ? 'modern-legend' : 'active',
         position: p.position,
-        secondary_positions: p.secondary_positions ?? [],
+        secondary_positions: p.secondary_positimns ?? [],
         preferred_foot: p.preferred_foot ?? 'Right',
         club_id: null,
         club_name: p.club_name,
@@ -125,16 +125,26 @@ export async function POST(req: NextRequest) {
 
     const admin = createAdminClient();
     const candidateIds = validRows.map((r) => r.id as string);
-    const { data: existingRows } = candidateIds.length
-      ? await admin.from('players').select('id, common_name').in('id', candidateIds)
-      : { data: [] };
-    const existingSet = new Set((existingRows ?? []).map((r) => r.id));
+    const candidateNames = validRows.map((r) => r.full_name as string);
+    const [{ data: existingById }, { data: existingByName }] = candidateIds.length
+      ? await Promise.all([
+          admin.from('players').select('id, full_name, common_name, nationality_code').in('id', candidateIds),
+          admin.from('players').select('id, full_name, common_name, nationality_code').in('full_name', candidateNames),
+        ])
+      : [{ data: [] }, { data: [] }];
 
-    const duplicateExisting = validRows
-      .filter((r) => existingSet.has(r.id as string))
-      .map((r) => r.common_name as string);
+    const existingIdSet = new Set((existingById ?? []).map((r) => r.id));
+    const existingNameNatSet = new Set(
+      (existingByName ?? []).map((r) => `${String(r.full_name).toLowerCase()}::${String(r.nationality_code).toUpperCase()}`),
+    );
 
-    const rowsToWrite = updateExisting ? validRows : validRows.filter((r) => !existingSet.has(r.id as string));
+    const isExistingDup = (r: Record<string, unknown>) =>
+      existingIdSet.has(r.id as string) ||
+      existingNameNatSet.has(`${String(r.full_name).toLowerCase()}::${String(r.nationality_code).toUpperCase()}`);
+
+    const duplicateExisting = validRows.filter(isExistingDup).map((r) => r.common_name as string);
+
+    const rowsToWrite = updateExisting ? validRows : validRows.filter((r) => !isExistingDup(r));
 
     if (rowsToWrite.length > 0) {
       const { error } = await admin.from('players').upsert(rowsToWrite, { onConflict: 'id' });

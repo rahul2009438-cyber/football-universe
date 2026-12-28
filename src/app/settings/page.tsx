@@ -51,9 +51,9 @@ export default function SettingsPage() {
         <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-700 dark:text-zinc-300">
           <li>
             <strong>Verified Player &amp; Club Dataset (660 Players · 50 Clubs · 19 Competitions):</strong> Seeded from
-            verified Wikidata &amp; Wikipedia / Wikimedia Commons records covering active professionals and retired legends
-            across global leagues. Out of 660 player records, 656 carry verified Wikimedia Commons portraits (`6`
-            candidates skipped for missing thumbnails), and 18 clubs carry verified free-licensed Wikimedia Commons crests
+            verified Wikidata &amp; Wikimedia / Wikimedia Commons records covering active professionals and retired legends
+            across global leagues. All 660 active &amp; retired player records carry verified Wikimedia Commons portraits (`6`
+            additional candidates skipped during seeding for missing thumbnails), and 18 clubs carry verified free-licensed Wikimedia Commons crests
             while 32 clubs display clearly labeled Custom Alternative Club Identities.
           </li>
           <li>
