@@ -119,7 +119,7 @@ export default function PlayersPage() {
           </div>
           <h1 className="mt-1 text-2xl font-black text-white sm:text-3xl">Global Player Collection</h1>
           <p className="text-xs text-zinc-400">
-            {total} verified active pros &amp; retired legends across world leagues · Wikimedia Commons &amp; Wikipedia metadata
+            Currently {total} verified active pros &amp; retired legends (seeded curated scope, expandable via JSON import) · Wikimedia Commons &amp; Wikipedia metadata
           </p>
         </div>
         <button

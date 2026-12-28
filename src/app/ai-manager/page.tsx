@@ -2,13 +2,36 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowRightLeft, BrainCircuit, MessageSquare, Send, Sparkles, Target } from 'lucide-react';
-import type { Player, SquadAnalysisReport } from '@/types/football';
+import type { Player, PurchaseRecord, RoomParticipant, SquadAnalysisReport, SquadRecord } from '@/types/football';
+
+interface RoomSummary {
+  id: string;
+  room_code: string;
+  name: string;
+  status: string;
+}
+
+interface SquadSelectionMeta {
+  label: string;
+  playerIds: string[];
+  formation: string;
+  tacticalStyle: string;
+  budgetRemaining: number;
+  budgetStarting: number;
+  totalSpent: number;
+}
 
 export default function AIManagerPage() {
   const [tab, setTab] = useState<'analysis' | 'compare' | 'assistant'>('analysis');
   const [players, setPlayers] = useState<Player[]>([]);
-  const [squadAIds, setSquadAIds] = useState<string[]>([]);
-  const [squadBIds, setSquadBIds] = useState<string[]>([]);
+  const [rooms, setRooms] = useState<RoomSummary[]>([]);
+  const [selectedRoomCode, setSelectedRoomCode] = useState<string>('PRESET');
+  const [roomParticipants, setRoomParticipants] = useState<RoomParticipant[]>([]);
+  const [roomPurchases, setRoomPurchases] = useState<PurchaseRecord[]>([]);
+  const [savedSquad, setSavedSquad] = useState<SquadRecord | null>(null);
+
+  const [slotAId, setSlotAId] = useState<string>('PRESET_A');
+  const [slotBId, setSlotBId] = useState<string>('PRESET_B');
   const [formationA, setFormationA] = useState('4-3-3');
   const [formationB, setFormationB] = useState('4-2-3-1');
   const [reportA, setReportA] = useState<SquadAnalysisReport | null>(null);
@@ -25,26 +48,114 @@ export default function AIManagerPage() {
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
-    fetch('/api/players?limit=40')
+    Promise.all([
+      fetch('/api/players?limit=40').then((r) => r.json()),
+      fetch('/api/rooms').then((r) => r.json()),
+      fetch('/api/squads').then((r) => r.json()),
+    ]).then(([pData, rData, sData]) => {
+      setPlayers(pData.players ?? []);
+      const roomList: RoomSummary[] = rData.rooms ?? [];
+      setRooms(roomList);
+      const firstSaved: SquadRecord | null = sData.squads?.[0] ?? null;
+      setSavedSquad(firstSaved);
+      if (roomList.length > 0) {
+        setSelectedRoomCode(roomList[0].room_code);
+      } else if (firstSaved) {
+        setSelectedRoomCode('SAVED');
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!selectedRoomCode || selectedRoomCode === 'PRESET' || selectedRoomCode === 'SAVED') {
+      setRoomParticipants([]);
+      setRoomPurchases([]);
+      setSlotAId(selectedRoomCode === 'SAVED' ? 'SAVED' : 'PRESET_A');
+      setSlotBId('PRESET_B');
+      return;
+    }
+
+    fetch(`/api/rooms/${selectedRoomCode}`)
       .then((r) => r.json())
       .then((d) => {
-        const list: Player[] = d.players ?? [];
-        setPlayers(list);
-        const gks = list.filter((p) => p.position === 'GK');
-        const defs = list.filter((p) => p.position === 'DEF');
-        const mids = list.filter((p) => p.position === 'MID');
-        const fwds = list.filter((p) => p.position === 'FWD');
-
-        const a = [gks[0], defs[0], defs[1], defs[2], defs[3], mids[0], mids[1], mids[2], fwds[0], fwds[1], fwds[2], defs[4], mids[3]]
-          .filter(Boolean)
-          .map((p) => p.id);
-        const b = [gks[1], defs[4], defs[5], defs[6], defs[7], mids[3], mids[4], mids[5], mids[6], fwds[3], fwds[4], fwds[5]]
-          .filter(Boolean)
-          .map((p) => p.id);
-        setSquadAIds(a);
-        setSquadBIds(b);
+        const parts: RoomParticipant[] = d.participants ?? [];
+        const pur: PurchaseRecord[] = d.purchases ?? [];
+        setRoomParticipants(parts);
+        setRoomPurchases(pur);
+        const withPlayers = parts.filter((pt) => pur.some((x) => x.participant_id === pt.id));
+        if (withPlayers.length >= 2) {
+          setSlotAId(withPlayers[0].id);
+          setSlotBId(withPlayers[1].id);
+        } else if (parts.length >= 2) {
+          setSlotAId(parts[0].id);
+          setSlotBId(parts[1].id);
+        }
       });
-  }, []);
+  }, [selectedRoomCode]);
+
+  function resolveSelection(key: string, defaultFormation: string): SquadSelectionMeta {
+    if (key === 'SAVED' && savedSquad) {
+      const ids = [
+        ...Object.values(savedSquad.lineup?.starters ?? {}).filter(Boolean),
+        ...(savedSquad.lineup?.bench ?? []),
+      ] as string[];
+      const uniqueIds = [...new Set(ids)];
+      const estValue = uniqueIds
+        .map((id) => players.find((p) => p.id === id)?.base_auction_value ?? 30)
+        .reduce((a, b) => a + b, 0);
+      return {
+        label: savedSquad.name,
+        playerIds: uniqueIds,
+        formation: savedSquad.formation || defaultFormation,
+        tacticalStyle: savedSquad.tactical_style || 'Balanced Possession',
+        budgetRemaining: Math.max(0, 750 - estValue),
+        budgetStarting: 750,
+        totalSpent: estValue,
+      };
+    }
+
+    const part = roomParticipants.find((p) => p.id === key);
+    if (part) {
+      const mine = roomPurchases.filter((p) => p.participant_id === part.id);
+      const spent = mine.reduce((s, p) => s + p.price, 0);
+      return {
+        label: `${part.club_name} (${part.is_ai ? part.ai_personality : part.manager_name})`,
+        playerIds: mine.map((p) => p.player_id),
+        formation: defaultFormation,
+        tacticalStyle: part.is_ai ? part.ai_personality || 'Balanced' : 'Balanced Possession',
+        budgetRemaining: part.budget_remaining,
+        budgetStarting: part.budget_starting,
+        totalSpent: spent,
+      };
+    }
+
+    // Verified sample preset derived from live database records when no auction purchases exist
+    const gks = players.filter((p) => p.position === 'GK');
+    const defs = players.filter((p) => p.position === 'DEF');
+    const mids = players.filter((p) => p.position === 'MID');
+    const fwds = players.filter((p) => p.position === 'FWD');
+
+    const slice =
+      key === 'PRESET_B'
+        ? [gks[1], defs[4], defs[5], defs[6], defs[7], mids[3], mids[4], mids[5], mids[6], fwds[3], fwds[4], fwds[5]]
+        : [gks[0], defs[0], defs[1], defs[2], defs[3], mids[0], mids[1], mids[2], fwds[0], fwds[1], fwds[2], defs[4], mids[3]];
+
+    const picked = slice.filter(Boolean);
+    const baseValSum = picked.reduce((s, p) => s + p.base_auction_value, 0);
+    const starting = Math.max(750, baseValSum + 100);
+    return {
+      label: key === 'PRESET_B' ? 'Verified Pool Preset B' : 'Verified Pool Preset A',
+      playerIds: picked.map((p) => p.id),
+      formation: defaultFormation,
+      tacticalStyle: key === 'PRESET_B' ? 'Balanced Possession' : 'High Gegenpress',
+      budgetRemaining: starting - baseValSum,
+      budgetStarting: starting,
+      totalSpent: baseValSum,
+    };
+  }
+
+  const metaA = resolveSelection(slotAId, formationA);
+  const metaB = resolveSelection(slotBId, formationB);
 
   async function runAnalysis() {
     setLoading(true);
@@ -54,24 +165,24 @@ export default function AIManagerPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            player_ids: squadAIds,
+            player_ids: metaA.playerIds,
             formation: formationA,
-            tactical_style: 'High Gegenpress',
-            budget_remaining: 140,
-            budget_starting: 750,
-            total_spent: 610,
+            tactical_style: metaA.tacticalStyle,
+            budget_remaining: metaA.budgetRemaining,
+            budget_starting: metaA.budgetStarting,
+            total_spent: metaA.totalSpent,
           }),
         }),
         fetch('/api/ai/analyze-squad', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            player_ids: squadBIds,
+            player_ids: metaB.playerIds,
             formation: formationB,
-            tactical_style: 'Balanced Possession',
-            budget_remaining: 230,
-            budget_starting: 750,
-            total_spent: 520,
+            tactical_style: metaB.tacticalStyle,
+            budget_remaining: metaB.budgetRemaining,
+            budget_starting: metaB.budgetStarting,
+            total_spent: metaB.totalSpent,
           }),
         }),
       ]);
@@ -91,7 +202,7 @@ export default function AIManagerPage() {
     setChatHistory((prev) => [...prev, { role: 'user', text: q }]);
     setAsking(true);
     try {
-      const names = squadAIds.map((id) => players.find((p) => p.id === id)?.common_name).filter(Boolean);
+      const names = metaA.playerIds.map((id) => players.find((p) => p.id === id)?.common_name).filter(Boolean);
       const res = await fetch('/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -140,35 +251,95 @@ export default function AIManagerPage() {
       </div>
 
       {tab !== 'assistant' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#0d111a]/90 p-4">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-bold text-white">Squad A ({squadAIds.length} players):</span>
-            <select value={formationA} onChange={(e) => setFormationA(e.target.value)} className="rounded-lg border border-white/10 bg-black/60 px-2.5 py-1.5 text-amber-300">
-              <option>4-3-3</option>
-              <option>4-2-3-1</option>
-              <option>4-4-2</option>
-              <option>3-5-2</option>
-              <option>4-1-2-1-2</option>
-            </select>
-            <span className="font-bold text-white">Squad B ({squadBIds.length} players):</span>
-            <select value={formationB} onChange={(e) => setFormationB(e.target.value)} className="rounded-lg border border-white/10 bg-black/60 px-2.5 py-1.5 text-sky-300">
-              <option>4-2-3-1</option>
-              <option>4-3-3</option>
-              <option>4-4-2</option>
-              <option>3-5-2</option>
-              <option>4-1-2-1-2</option>
-            </select>
+        <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0d111a]/90 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-zinc-300">Data Source:</span>
+              <select
+                value={selectedRoomCode}
+                onChange={(e) => setSelectedRoomCode(e.target.value)}
+                className="rounded-lg border border-white/15 bg-black/60 px-2.5 py-1.5 text-white"
+              >
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.room_code}>
+                    Room {r.room_code} — {r.name} ({r.status})
+                  </option>
+                ))}
+                {savedSquad && <option value="SAVED">My Saved Squad ({savedSquad.name})</option>}
+                <option value="PRESET">Verified 116-Player Pool Presets</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={runAnalysis}
+              disabled={loading || players.length === 0}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 px-5 py-2.5 text-xs font-extrabold text-black hover:brightness-110 disabled:opacity-50"
+            >
+              <BrainCircuit className="h-4 w-4" />
+              {loading ? 'Running AI Tactical Engine...' : 'Run Explainable AI Analysis'}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={runAnalysis}
-            disabled={loading || squadAIds.length === 0}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 px-5 py-2.5 text-xs font-extrabold text-black hover:brightness-110 disabled:opacity-50"
-          >
-            <BrainCircuit className="h-4 w-4" />
-            {loading ? 'Running AI Tactical Engine...' : 'Run Explainable AI Analysis'}
-          </button>
+          <div className="grid gap-3 text-xs sm:grid-cols-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/20 bg-black/35 p-2.5">
+              <span className="font-bold text-amber-300">Squad A ({metaA.playerIds.length} players):</span>
+              {roomParticipants.length > 0 && (
+                <select
+                  value={slotAId}
+                  onChange={(e) => setSlotAId(e.target.value)}
+                  className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-white"
+                >
+                  {roomParticipants.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{p.slot_number} {p.club_name}
+                    </option>
+                  ))}
+                  <option value="PRESET_A">Verified Pool Preset A</option>
+                </select>
+              )}
+              <select
+                value={formationA}
+                onChange={(e) => setFormationA(e.target.value)}
+                className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-amber-300"
+              >
+                <option>4-3-3</option>
+                <option>4-2-3-1</option>
+                <option>4-4-2</option>
+                <option>3-5-2</option>
+                <option>4-1-2-1-2</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-400/20 bg-black/35 p-2.5">
+              <span className="font-bold text-sky-300">Squad B ({metaB.playerIds.length} players):</span>
+              {roomParticipants.length > 0 && (
+                <select
+                  value={slotBId}
+                  onChange={(e) => setSlotBId(e.target.value)}
+                  className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-white"
+                >
+                  {roomParticipants.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{p.slot_number} {p.club_name}
+                    </option>
+                  ))}
+                  <option value="PRESET_B">Verified Pool Preset B</option>
+                </select>
+              )}
+              <select
+                value={formationB}
+                onChange={(e) => setFormationB(e.target.value)}
+                className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-sky-300"
+              >
+                <option>4-2-3-1</option>
+                <option>4-3-3</option>
+                <option>4-4-2</option>
+                <option>3-5-2</option>
+                <option>4-1-2-1-2</option>
+              </select>
+            </div>
+          </div>
         </div>
       )}
 
@@ -176,14 +347,14 @@ export default function AIManagerPage() {
         <div className="space-y-5">
           {!reportA ? (
             <div className="rounded-2xl border border-dashed border-white/15 bg-black/30 p-12 text-center text-xs text-zinc-400">
-              Click <strong className="text-amber-300">Run Explainable AI Analysis</strong> above to evaluate Attack, Midfield,
-              Defence, Goalkeeper, Bench Depth, Combinations, Missing Roles &amp; Auction Targets.
+              Select a live/completed room club, saved squad, or verified pool preset above and click{' '}
+              <strong className="text-amber-300">Run Explainable AI Analysis</strong>.
             </div>
           ) : (
             <div className="space-y-5">
               <div className="rounded-2xl border border-amber-400/30 bg-[#0d111a]/95 p-5">
                 <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                  Executive Summary · Engine: {reportA.engine} {reportA.model_used ? `(${reportA.model_used})` : ''}
+                  {metaA.label} · Engine: {reportA.engine} {reportA.model_used ? `(${reportA.model_used})` : ''}
                 </p>
                 <p className="mt-2 text-sm leading-relaxed text-zinc-200">{reportA.executive_summary}</p>
               </div>
@@ -241,8 +412,8 @@ export default function AIManagerPage() {
       {tab === 'compare' && (
         <div className="grid gap-5 lg:grid-cols-2">
           {[
-            { label: `Squad A (${formationA})`, report: reportA, border: 'border-amber-400/35' },
-            { label: `Squad B (${formationB})`, report: reportB, border: 'border-sky-400/35' },
+            { label: `${metaA.label} (${formationA})`, report: reportA, border: 'border-amber-400/35' },
+            { label: `${metaB.label} (${formationB})`, report: reportB, border: 'border-sky-400/35' },
           ].map((side) => (
             <div key={side.label} className={`rounded-2xl border ${side.border} bg-[#0d111a]/95 p-5 space-y-4`}>
               <h2 className="text-lg font-black text-white">{side.label}</h2>
