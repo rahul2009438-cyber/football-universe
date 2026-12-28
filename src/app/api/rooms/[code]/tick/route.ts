@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { evaluateAIBidCeiling } from '@/lib/ai/bidding-engine';
+import { evaluateAIBidDecision } from '@/lib/ai/bidding-engine';
 import { computeRoomRankings } from '@/lib/ai/tactical-engine';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { AuctionRoom, Player, RoomParticipant } from '@/types/football';
@@ -21,7 +21,7 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
     const nowMs = Date.now();
     const endsMs = room.round_ends_at ? new Date(room.round_ends_at).getTime() : nowMs + 20000;
 
-    // 1. Settle lot if timer expired
+    // 1. Settle lot if countdown expired
     if (nowMs >= endsMs) {
       const { data: settleRes, error: settleErr } = await admin.rpc('settle_current_lot', {
         p_room_id: room.id,
@@ -34,7 +34,7 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
       // Reset auto_bid_max on all participants when moving to next lot
       await admin.from('room_participants').update({ auto_bid_max: null }).eq('room_id', room.id);
 
-      // Compute final rankings if auction completed
+      // Compute final rankings & awards if auction completed
       if (settleRes?.status === 'completed') {
         const [{ data: parts }, { data: purchases }, { data: players }] = await Promise.all([
           admin.from('room_participants').select('*').eq('room_id', room.id),
@@ -49,7 +49,7 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
       return NextResponse.json({ ok: true, action: 'settled', settleRes });
     }
 
-    // 2. Otherwise evaluate human auto-bids & AI manager bids
+    // 2. Otherwise evaluate human auto-bids & smarter AI manager bids
     if (!room.current_player_id) {
       return NextResponse.json({ ok: true, action: 'idle' });
     }
@@ -74,11 +74,11 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
       return NextResponse.json({ ok: true, action: 'cooldown' });
     }
 
-    const startBid = room.config?.starting_bid ?? 12;
-    const inc = room.config?.bid_increment ?? 4;
+    const startBid = room.lot_starting_bid || room.config?.starting_bid || 8;
+    const inc = Math.max(1, room.config?.bid_increment ?? 1);
     const nextBid = room.current_bid === 0 || !room.highest_bidder_slot_id ? startBid : room.current_bid + inc;
 
-    // 2a. Check human auto-bidder first
+    // 2a. Check human auto-bidder first (private max bid checked server-side only)
     const autoHuman = ((parts ?? []) as RoomParticipant[]).find(
       (p) =>
         !p.is_ai &&
@@ -99,31 +99,30 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
       return NextResponse.json({ ok: true, action: 'human_auto_bid', bidRes });
     }
 
-    // 2b. Check AI managers
+    // 2b. Evaluate all eligible AI strategists with explainable reasoning
     const aiParts = ((parts ?? []) as RoomParticipant[]).filter(
       (p) => p.is_ai && p.id !== room.highest_bidder_slot_id && p.budget_remaining >= nextBid,
     );
 
-    const interested = aiParts
-      .map((ai) => {
-        const owned = (purchases ?? [])
-          .filter((pur) => pur.participant_id === ai.id)
-          .map((pur) => (pur as unknown as { player: Player }).player)
-          .filter(Boolean);
-        const ceiling = evaluateAIBidCeiling({
-          participant: ai,
-          player: currentPlayer as Player,
-          room,
-          ownedPlayers: owned,
-        });
-        return { ai, ceiling, surplus: ceiling - nextBid };
-      })
-      .filter((x) => x.surplus >= 0)
-      .sort((a, b) => b.surplus - a.surplus);
+    const evaluations = aiParts.map((ai) => {
+      const owned = (purchases ?? [])
+        .filter((pur) => pur.participant_id === ai.id)
+        .map((pur) => (pur as unknown as { player: Player }).player)
+        .filter(Boolean);
+      const evalRes = evaluateAIBidDecision({
+        participant: ai,
+        player: currentPlayer as Player,
+        room,
+        ownedPlayers: owned,
+        nextBid,
+      });
+      return { ai, ...evalRes, surplus: evalRes.ceiling - nextBid };
+    });
+
+    const interested = evaluations.filter((x) => x.shouldBid && x.surplus >= 0).sort((a, b) => b.surplus - a.surplus);
 
     if (interested.length > 0) {
-      // Pick top or second-top interested AI naturally
-      const pick = interested[Math.random() < 0.75 || interested.length === 1 ? 0 : 1];
+      const pick = interested[Math.random() < 0.78 || interested.length === 1 ? 0 : 1];
       const { data: bidRes } = await admin.rpc('place_auction_bid', {
         p_room_id: room.id,
         p_participant_id: pick.ai.id,
@@ -131,10 +130,21 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
         p_amount: nextBid,
         p_is_auto: true,
       });
-      return NextResponse.json({ ok: true, action: 'ai_bid', manager: pick.ai.club_name, bidRes });
+      return NextResponse.json({
+        ok: true,
+        action: 'ai_bid',
+        manager: pick.ai.club_name,
+        ai_commentary: `${pick.ai.club_name} (${pick.ai.ai_personality}): "${pick.reason}"`,
+        bidRes,
+      });
     }
 
-    return NextResponse.json({ ok: true, action: 'no_ai_interest' });
+    const samplePass = evaluations[0];
+    return NextResponse.json({
+      ok: true,
+      action: 'no_ai_interest',
+      ai_commentary: samplePass ? `${samplePass.ai.club_name}: "${samplePass.reason}"` : undefined,
+    });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Tick failed' }, { status: 500 });
   }

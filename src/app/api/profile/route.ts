@@ -4,9 +4,17 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 const ProfileUpdateSchema = z.object({
-  display_name: z.string().min(2).max(50),
+  display_name: z.string().min(2).max(50).optional(),
   preferred_club_id: z.string().nullable().optional(),
-  bio: z.string().max(240).default(''),
+  bio: z.string().max(240).optional(),
+  preferences: z
+    .object({
+      theme: z.enum(['dark', 'light']).optional(),
+      art_style: z.enum(['anime', 'realistic']).optional(),
+      sound_enabled: z.boolean().optional(),
+      sound_volume: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
 });
 
 export async function GET() {
@@ -15,15 +23,22 @@ export async function GET() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ profile: null, collection: [] });
+    if (!user) return NextResponse.json({ profile: null, collection: [], watchlist: [], roomCount: 0 });
 
     const admin = createAdminClient();
-    const [{ data: profile }, { data: collection }] = await Promise.all([
+    const [{ data: profile }, { data: collection }, { data: watchlist }, { count: participations }] = await Promise.all([
       admin.from('profiles').select('*').eq('id', user.id).maybeSingle(),
       admin.from('player_collections').select('*, player:players(*)').eq('user_id', user.id),
+      admin.from('player_watchlists').select('*, player:players(*)').eq('user_id', user.id),
+      admin.from('room_participants').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
     ]);
 
-    return NextResponse.json({ profile: profile ?? null, collection: collection ?? [] });
+    return NextResponse.json({
+      profile: profile ?? null,
+      collection: collection ?? [],
+      watchlist: watchlist ?? [],
+      participations: participations ?? 0,
+    });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Profile fetch failed' }, { status: 500 });
   }
@@ -42,15 +57,21 @@ export async function PUT(req: NextRequest) {
     if (!parsed.success) return NextResponse.json({ error: 'Invalid profile data' }, { status: 400 });
 
     const admin = createAdminClient();
+    const { data: existing } = await admin.from('profiles').select('*').eq('id', user.id).maybeSingle();
+
     const { data, error } = await admin
       .from('profiles')
       .upsert(
         {
           id: user.id,
-          username: user.email?.split('@')[0] ?? `mgr_${user.id.slice(0, 6)}`,
-          display_name: parsed.data.display_name,
-          preferred_club_id: parsed.data.preferred_club_id ?? null,
-          bio: parsed.data.bio,
+          username: existing?.username ?? user.email?.split('@')[0] ?? `mgr_${user.id.slice(0, 6)}`,
+          display_name: parsed.data.display_name ?? existing?.display_name ?? user.email?.split('@')[0] ?? 'Manager',
+          preferred_club_id:
+            parsed.data.preferred_club_id !== undefined ? parsed.data.preferred_club_id : existing?.preferred_club_id ?? null,
+          bio: parsed.data.bio !== undefined ? parsed.data.bio : existing?.bio ?? '',
+          preferences: parsed.data.preferences
+            ? { ...(existing?.preferences ?? {}), ...parsed.data.preferences }
+            : existing?.preferences ?? undefined,
         },
         { onConflict: 'id' },
       )
