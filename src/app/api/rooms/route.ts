@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG } from '@/lib/constants';
+import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG, recommendRoomBudget } from '@/lib/constants';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import type { AIPersonality } from '@/types/football';
 
 const CreateRoomSchema = z.object({
   name: z.string().min(3).max(60),
   visibility: z.enum(['public', 'private']).default('public'),
+  mode: z.enum(['ai', 'friends', 'matchmaking']).default('ai'),
+  ai_difficulty: z.enum(['casual', 'standard', 'expert']).default('standard'),
   club_id: z.string().min(1),
   config: z
     .object({
-      starting_budget: z.number().int().min(150).max(3000).default(DEFAULT_ROOM_CONFIG.starting_budget),
+      starting_budget: z.number().int().min(150).max(5000).default(DEFAULT_ROOM_CONFIG.starting_budget),
       squad_size: z.number().int().min(11).max(25).default(DEFAULT_ROOM_CONFIG.squad_size),
       starting_bid: z.number().int().min(1).max(50).default(DEFAULT_ROOM_CONFIG.starting_bid),
       bid_increment: z.number().int().min(1).max(25).default(DEFAULT_ROOM_CONFIG.bid_increment),
@@ -23,7 +26,14 @@ const CreateRoomSchema = z.object({
       allowed_categories: z
         .array(z.enum(['Gold Elite', 'Legendary', 'Icon', 'Blue All-Star', 'Common', 'Special Edition']))
         .default([]),
-      player_pool_size: z.number().int().min(15).max(90).default(DEFAULT_ROOM_CONFIG.player_pool_size),
+      player_pool_size: z.number().int().min(15).max(120).default(DEFAULT_ROOM_CONFIG.player_pool_size),
+      legendary_enabled: z.boolean().default(true),
+      active_enabled: z.boolean().default(true),
+      budget_mode: z.enum(['preset', 'custom', 'ai_recommended', 'random']).default('preset'),
+      random_budget_min: z.number().int().min(150).max(3000).default(550),
+      random_budget_max: z.number().int().min(200).max(4000).default(950),
+      participating_clubs: z.array(z.string()).max(10).default([]),
+      ai_personalities: z.array(z.string()).max(9).default([]),
     })
     .optional(),
 });
@@ -47,9 +57,9 @@ export async function GET() {
     const admin = createAdminClient();
     const { data: rooms, error } = await admin
       .from('auction_rooms')
-      .select('id, room_code, name, host_user_id, visibility, status, config, current_queue_index, player_queue, created_at')
+      .select('id, room_code, name, host_user_id, visibility, mode, ai_difficulty, status, config, current_queue_index, player_queue, created_at')
       .order('created_at', { ascending: false })
-      .limit(30);
+      .limit(35);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -111,8 +121,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Clubs database not seeded yet' }, { status: 500 });
     }
 
-    const cfg = { ...DEFAULT_ROOM_CONFIG, ...(parsed.data.config ?? {}) };
+    const rawCfg = { ...DEFAULT_ROOM_CONFIG, ...(parsed.data.config ?? {}) };
+    if (rawCfg.budget_mode === 'ai_recommended') {
+      const rec = recommendRoomBudget({
+        squadSize: rawCfg.squad_size,
+        poolSize: rawCfg.player_pool_size,
+        countdownSeconds: rawCfg.countdown_seconds,
+      });
+      rawCfg.starting_budget = rec.recommended;
+    }
+
+    const cfg = rawCfg;
     const roomCode = generateRoomCode();
+    const visibility = parsed.data.mode === 'friends' ? 'private' : parsed.data.visibility;
 
     const { data: room, error: roomErr } = await admin
       .from('auction_rooms')
@@ -120,7 +141,10 @@ export async function POST(req: NextRequest) {
         room_code: roomCode,
         name: parsed.data.name,
         host_user_id: user.id,
-        visibility: parsed.data.visibility,
+        visibility,
+        mode: parsed.data.mode,
+        ai_difficulty: parsed.data.ai_difficulty,
+        lot_starting_bid: cfg.starting_bid,
         status: 'lobby',
         config: cfg,
       })
@@ -138,7 +162,22 @@ export async function POST(req: NextRequest) {
         ? { primary: identity.primary_color, secondary: identity.secondary_color, accent: identity.accent_color }
         : { primary: hostClub.primary_color, secondary: hostClub.secondary_color, accent: hostClub.accent_color };
 
-    const remainingClubs = clubsList.filter((c) => c.id !== hostClub.id);
+    // Resolve the remaining 9 clubs (respect host's participating_clubs choice if supplied)
+    const customClubPool = (cfg.participating_clubs ?? [])
+      .map((id) => clubsList.find((c) => c.id === id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c && c.id !== hostClub.id));
+    const fallbackPool = clubsList.filter((c) => c.id !== hostClub.id && !customClubPool.some((x) => x.id === c.id));
+    const orderedOthers = [...customClubPool, ...fallbackPool];
+
+    function slotBudget(): number {
+      if (cfg.budget_mode !== 'random') return cfg.starting_budget;
+      const min = Math.min(cfg.random_budget_min ?? 550, cfg.random_budget_max ?? 950);
+      const max = Math.max(cfg.random_budget_min ?? 550, cfg.random_budget_max ?? 950);
+      const rand = min + Math.random() * (max - min);
+      return Math.round(rand / 5) * 5;
+    }
+
+    const hostBudget = slotBudget();
     const participants: {
       room_id: string;
       slot_number: number;
@@ -163,22 +202,28 @@ export async function POST(req: NextRequest) {
         club_id: hostClub.id,
         club_name: hostClubName,
         club_colors: hostColors,
-        budget_starting: cfg.starting_budget,
-        budget_remaining: cfg.starting_budget,
+        budget_starting: hostBudget,
+        budget_remaining: hostBudget,
         is_ready: true,
       },
     ];
 
+    const allowedPers = (cfg.ai_personalities ?? []).filter((name): name is AIPersonality =>
+      AI_PERSONALITIES.some((p) => p.name === name),
+    );
+    const persPool = allowedPers.length > 0 ? allowedPers : AI_PERSONALITIES.map((p) => p.name);
+
     for (let slot = 2; slot <= 10; slot++) {
-      const aiClub = remainingClubs[(slot - 2) % remainingClubs.length] ?? hostClub;
-      const personality = AI_PERSONALITIES[(slot - 2) % AI_PERSONALITIES.length];
+      const aiClub = orderedOthers[(slot - 2) % orderedOthers.length] ?? hostClub;
+      const personalityName = persPool[(slot - 2) % persPool.length];
+      const b = slotBudget();
       participants.push({
         room_id: room.id,
         slot_number: slot,
         is_ai: true,
         user_id: null,
-        manager_name: `AI · ${personality.name.split(' ')[0]} #${slot}`,
-        ai_personality: personality.name,
+        manager_name: `AI · ${personalityName.split(' ')[0]} #${slot}`,
+        ai_personality: personalityName,
         club_id: aiClub.id,
         club_name: aiClub.name,
         club_colors: {
@@ -186,8 +231,8 @@ export async function POST(req: NextRequest) {
           secondary: aiClub.secondary_color,
           accent: aiClub.accent_color,
         },
-        budget_starting: cfg.starting_budget,
-        budget_remaining: cfg.starting_budget,
+        budget_starting: b,
+        budget_remaining: b,
         is_ready: true,
       });
     }
@@ -197,11 +242,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: partErr.message }, { status: 500 });
     }
 
+    const budgetNote =
+      cfg.budget_mode === 'random'
+        ? `Random budget rule active (€${cfg.random_budget_min}M–€${cfg.random_budget_max}M).`
+        : `Uniform budget €${cfg.starting_budget}M (${cfg.budget_mode}).`;
+
     await admin.from('room_messages').insert({
       room_id: room.id,
       sender_name: 'Auctioneer',
       message_type: 'system',
-      content: `Room ${roomCode} opened with 10 club slots (1 Human + 9 AI Strategists). Invite friends or launch auction!`,
+      content: `Room ${roomCode} [${parsed.data.mode.toUpperCase()} · ${parsed.data.ai_difficulty} AI] ready with 10 clubs. ${budgetNote}`,
     });
 
     return NextResponse.json({ room });
