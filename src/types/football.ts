@@ -17,6 +17,11 @@ export type AIPersonality =
   | 'Youth Development Manager'
   | 'Legendary Squad Builder';
 
+export type AuctionMode = 'ai' | 'friends' | 'matchmaking';
+export type AIDifficulty = 'casual' | 'standard' | 'expert';
+export type ThemeMode = 'dark' | 'light';
+export type ArtStyle = 'anime' | 'realistic';
+
 export interface League {
   id: string;
   name: string;
@@ -39,6 +44,10 @@ export interface Club {
   accent_color: string;
   badge_code: string | null;
   tactical_identity: string | null;
+  logo_url?: string | null;
+  logo_license?: string;
+  logo_attribution?: string;
+  is_official_crest?: boolean;
 }
 
 export interface PlayerAttributes {
@@ -79,6 +88,8 @@ export interface Player {
   data_source: string;
   source_url: string | null;
   base_auction_value: number;
+  career_info?: string;
+  stats_verified?: Record<string, string | number>;
   attributes: PlayerAttributes;
 }
 
@@ -95,6 +106,13 @@ export interface RoomConfig {
   allowed_leagues: string[];
   allowed_categories: CardCategory[];
   player_pool_size: number;
+  legendary_enabled?: boolean;
+  active_enabled?: boolean;
+  budget_mode?: 'preset' | 'custom' | 'ai_recommended' | 'random';
+  random_budget_min?: number;
+  random_budget_max?: number;
+  participating_clubs?: string[];
+  ai_personalities?: AIPersonality[];
 }
 
 export interface AuctionRoom {
@@ -104,6 +122,9 @@ export interface AuctionRoom {
   host_user_id: string | null;
   visibility: 'public' | 'private';
   status: 'lobby' | 'live' | 'paused' | 'completed';
+  mode: AuctionMode;
+  ai_difficulty: AIDifficulty;
+  lot_starting_bid: number;
   config: RoomConfig;
   player_queue: string[];
   current_queue_index: number;
@@ -167,6 +188,18 @@ export interface RoomMessage {
   message_type: 'chat' | 'bid' | 'sold' | 'unsold' | 'system';
   content: string;
   created_at: string;
+}
+
+export interface WatchlistItem {
+  id: string;
+  user_id: string;
+  player_id: string;
+  priority: 'high' | 'medium' | 'low';
+  max_personal_bid: number | null;
+  preferred_position: string | null;
+  notes: string;
+  created_at: string;
+  player?: Player;
 }
 
 export interface SquadLineup {
