@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Award, ExternalLink, Shield, Sparkles } from 'lucide-react';
 import { ClubCrest } from '@/components/ClubCrest';
+import { PlayerProfileActions, PlayerProfilePortrait } from '@/components/PlayerProfileVisuals';
 import { CARD_CATEGORY_STYLES, POSITION_COLORS, isoToFlag } from '@/lib/constants';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Club, Player } from '@/types/football';
@@ -33,19 +34,7 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
       <div className={`overflow-hidden rounded-3xl border-2 ${style.border} bg-gradient-to-br ${style.bg} p-6 text-white shadow-2xl sm:p-8`}>
         <div className="grid gap-8 md:grid-cols-12">
           <div className="md:col-span-5">
-            <div className="relative h-80 overflow-hidden rounded-2xl border border-white/15 bg-zinc-950">
-              {player.portrait_url ? (
-                <img
-                  src={player.portrait_url}
-                  alt={player.full_name}
-                  className="h-full w-full object-cover object-[50%_15%]"
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center">
-                  <Shield className="h-16 w-16 text-amber-400/50" />
-                </div>
-              )}
-            </div>
+            <PlayerProfilePortrait player={player} />
             <p className="mt-2 text-[11px] text-zinc-300">
               Image License: <strong className="text-white">{player.image_license}</strong>
               {player.image_attribution ? ` · ${player.image_attribution}` : ''}
@@ -133,6 +122,8 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
             {player.attributes.bio_summary && (
               <p className="text-xs leading-relaxed text-zinc-300">{player.attributes.bio_summary}</p>
             )}
+
+            <PlayerProfileActions player={player} />
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-zinc-400">
               <span>Source: {player.data_source} · No OVR rating assigned</span>

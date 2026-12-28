@@ -26,10 +26,6 @@ const ImportPlayerSchema = z.object({
   playstyle_tags: z.array(z.string()).optional(),
 });
 
-const ImportBatchSchema = z.object({
-  players: z.array(ImportPlayerSchema).min(1).max(100),
-});
-
 function slugify(text: string): string {
   return text
     .toLowerCase()
@@ -49,15 +45,53 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const parsed = ImportBatchSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: 'Invalid dataset payload', details: parsed.error.flatten() }, { status: 400 });
+    const rawItems = Array.isArray(body) ? body : Array.isArray(body?.players) ? body.players : null;
+    const updateExisting = Boolean(body?.update_existing);
+
+    if (!rawItems || rawItems.length === 0 || rawItems.length > 100) {
+      return NextResponse.json(
+        { error: 'Provide a non-empty players array (max 100 records per batch).' },
+        { status: 400 },
+      );
     }
 
-    const rows = parsed.data.players.map((p) => {
+    const validRows: Record<string, unknown>[] = [];
+    const failedRecords: { index: number; name?: string; reason: string }[] = [];
+    const batchSeenIds = new Set<string>();
+    const duplicateInBatch: string[] = [];
+
+    for (let i = 0; i < rawItems.length; i++) {
+      const raw = rawItems[i];
+      if (raw && typeof raw === 'object' && ('ovr' in raw || 'overall_rating' in raw)) {
+        failedRecords.push({
+          index: i,
+          name: String((raw as Record<string, unknown>).full_name ?? ''),
+          reason: 'OVR / overall_rating fields are prohibited by Zero-OVR policy',
+        });
+        continue;
+      }
+
+      const parsed = ImportPlayerSchema.safeParse(raw);
+      if (!parsed.success) {
+        failedRecords.push({
+          index: i,
+          name: typeof raw?.full_name === 'string' ? raw.full_name : `Record #${i + 1}`,
+          reason: parsed.error.issues.map((iss) => `${iss.path.join('.')}: ${iss.message}`).join('; '),
+        });
+        continue;
+      }
+
+      const p = parsed.data;
       const name = p.common_name ?? p.full_name;
       const pid = slugify(`${name}-${p.nationality_code}`);
-      return {
+
+      if (batchSeenIds.has(pid)) {
+        duplicateInBatch.push(name);
+        continue;
+      }
+      batchSeenIds.add(pid);
+
+      validRows.push({
         id: pid,
         slug: pid,
         full_name: p.full_name,
@@ -86,16 +120,37 @@ export async function POST(req: NextRequest) {
           playstyle_tags: p.playstyle_tags ?? [],
           bio_summary: `${name} (${p.nationality}) — imported via ${p.data_source}.`,
         },
-      };
-    });
-
-    const admin = createAdminClient();
-    const { error } = await admin.from('players').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      });
     }
 
-    return NextResponse.json({ ok: true, importedCount: rows.length });
+    const admin = createAdminClient();
+    const candidateIds = validRows.map((r) => r.id as string);
+    const { data: existingRows } = candidateIds.length
+      ? await admin.from('players').select('id, common_name').in('id', candidateIds)
+      : { data: [] };
+    const existingSet = new Set((existingRows ?? []).map((r) => r.id));
+
+    const duplicateExisting = validRows
+      .filter((r) => existingSet.has(r.id as string))
+      .map((r) => r.common_name as string);
+
+    const rowsToWrite = updateExisting ? validRows : validRows.filter((r) => !existingSet.has(r.id as string));
+
+    if (rowsToWrite.length > 0) {
+      const { error } = await admin.from('players').upsert(rowsToWrite, { onConflict: 'id' });
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      importedCount: rowsToWrite.length,
+      duplicatesSkipped: updateExisting ? duplicateInBatch : [...duplicateInBatch, ...duplicateExisting],
+      updatedCount: updateExisting ? duplicateExisting.length : 0,
+      failedCount: failedRecords.length,
+      failedRecords,
+    });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Import failed' }, { status: 500 });
   }
