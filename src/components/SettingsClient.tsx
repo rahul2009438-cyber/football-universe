@@ -1,0 +1,157 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Moon, Palette, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
+import { useThemeArt } from '@/components/ThemeArtProvider';
+
+export function SettingsClient() {
+  const { theme, setTheme, artStyle, setArtStyle, soundEnabled, setSoundEnabled, soundVolume, setSoundVolume } =
+    useThemeArt();
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  async function syncPreferences(next: {
+    theme?: 'dark' | 'light';
+    art_style?: 'anime' | 'realistic';
+    sound_enabled?: boolean;
+    sound_volume?: number;
+  }) {
+    setSavedNotice(null);
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preferences: next }),
+      });
+      if (res.ok) {
+        setSavedNotice('Preferences synced to your manager profile.');
+      } else {
+        setSavedNotice('Saved locally on this browser (sign in to sync across devices).');
+      }
+    } catch {
+      setSavedNotice('Saved locally on this browser.');
+    }
+  }
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-slate-200 bg-white/95 p-5 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/95">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+          <Palette className="h-4 w-4 text-amber-600 dark:text-amber-300" />
+          Display, Artwork &amp; Auction Audio Preferences
+        </h2>
+        {savedNotice && <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">{savedNotice}</span>}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        {/* Theme Switch */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
+          <p className="mb-2 text-xs font-bold text-slate-700 dark:text-zinc-300">Theme Mode</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setTheme('dark');
+                syncPreferences({ theme: 'dark' });
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+                theme === 'dark'
+                  ? 'bg-amber-400 text-black'
+                  : 'border border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              Dark
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTheme('light');
+                syncPreferences({ theme: 'light' });
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+                theme === 'light'
+                  ? 'bg-sky-500 text-white'
+                  : 'border border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              Light
+            </button>
+          </div>
+        </div>
+
+        {/* Art Style Switch */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
+          <p className="mb-2 text-xs font-bold text-slate-700 dark:text-zinc-300">Player Card Art Style</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setArtStyle('anime');
+                syncPreferences({ art_style: 'anime' });
+              }}
+              className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition ${
+                artStyle === 'anime'
+                  ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-black'
+                  : 'border border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Anime
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setArtStyle('realistic');
+                syncPreferences({ art_style: 'realistic' });
+              }}
+              className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition ${
+                artStyle === 'realistic'
+                  ? 'bg-sky-500 text-white'
+                  : 'border border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'
+              }`}
+            >
+              Realistic
+            </button>
+          </div>
+        </div>
+
+        {/* Sound Settings */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-xs font-bold text-slate-700 dark:text-zinc-300">Auction Sound FX</p>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                syncPreferences({ sound_enabled: next });
+              }}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold ${
+                soundEnabled ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {soundEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+              {soundEnabled ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={soundVolume}
+            onChange={(e) => {
+              const vol = Number(e.target.value);
+              setSoundVolume(vol);
+              syncPreferences({ sound_volume: vol });
+            }}
+            className="w-full accent-amber-500"
+            aria-label="Auction sound volume"
+          />
+          <p className="mt-1 text-[10px] text-slate-500 dark:text-zinc-400">Volume: {Math.round(soundVolume * 100)}%</p>
+        </div>
+      </div>
+    </div>
+  );
+}
