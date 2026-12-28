@@ -236,11 +236,40 @@ export const AI_PERSONALITIES: {
   },
 ];
 
+export const QUICK_BID_DELTAS = [1, 5, 10, 25, 50] as const;
+
+export function scalePlayerOpeningBid(
+  baseAuctionValue: number,
+  startingBudget: number,
+  floorBid: number,
+): number {
+  const budgetScale = Math.max(0.35, Math.min(3.0, startingBudget / 750));
+  const scaled = Math.round((baseAuctionValue || 20) * 0.35 * budgetScale);
+  const maxOpeningCap = Math.round(startingBudget * 0.12);
+  return Math.max(Math.max(1, floorBid), Math.min(scaled, maxOpeningCap));
+}
+
+export function recommendRoomBudget(params: {
+  squadSize: number;
+  poolSize: number;
+  countdownSeconds: number;
+}): { recommended: number; explanation: string } {
+  const squad = Math.max(11, params.squadSize || 15);
+  const basePerSlot = 48;
+  const scarcityBonus = params.poolSize < squad * 3 ? 60 : 0;
+  const raw = Math.round((squad * basePerSlot + scarcityBonus) / 25) * 25;
+  const recommended = Math.max(300, Math.min(2000, raw));
+  return {
+    recommended,
+    explanation: `AI suggests €${recommended}M for a ${squad}-player squad across ${params.poolSize} pool lots (~€${Math.round(recommended / squad)}M avg per signing${scarcityBonus ? ', +scarcity buffer for tight pool' : ''}).`,
+  };
+}
+
 export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   starting_budget: 750,
   squad_size: 15,
-  starting_bid: 12,
-  bid_increment: 4,
+  starting_bid: 8,
+  bid_increment: 1,
   countdown_seconds: 22,
   min_gk: 1,
   min_def: 4,
@@ -248,5 +277,12 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   min_fwd: 3,
   allowed_leagues: [],
   allowed_categories: [],
-  player_pool_size: 40,
+  player_pool_size: 45,
+  legendary_enabled: true,
+  active_enabled: true,
+  budget_mode: 'preset',
+  random_budget_min: 550,
+  random_budget_max: 950,
+  participating_clubs: [],
+  ai_personalities: [],
 };
