@@ -1,20 +1,25 @@
-# Football Universe
+# Football Universe 2.0
 
-**Football Universe** is a full-stack football club auction, squad-building, and explainable AI tactical analysis platform built with **Next.js 15**, **TypeScript**, **Tailwind CSS**, **Supabase** (PostgreSQL + Auth + Realtime + PL/pgSQL row-level locking), and **Google Gemini** (with deterministic tactical fallback).
+**Football Universe 2.0** is a full-stack football club auction, squad-building, and explainable AI tactical analysis platform built with **Next.js 15**, **TypeScript**, **Tailwind CSS v4**, **Supabase** (PostgreSQL + Auth + Realtime + PL/pgSQL row-level locking), and **Google Gemini** (with deterministic tactical fallback).
 
 ## Core Principles
 
-- **Zero Player OVR Policy:** Individual player cards, profiles, AI reports, and room rankings **never** display or compute an Overall Rating (`OVR`). Players are evaluated through verified tactical roles, playstyle tags, positional coverage, and squad synergy.
-- **No Match Gameplay / Match Simulation:** Strictly focused on **Club Selection + Live 10-Manager Auction + Squad Building + Explainable AI Analysis**.
-- **Server-Authoritative Concurrency:** Bids (`place_auction_bid`) and lot settlements (`settle_current_lot`) execute inside PostgreSQL `FOR UPDATE` row-locked transactions restricted exclusively to `service_role`, with `UNIQUE(room_id, player_id)` constraints to guarantee zero duplicate purchases or overspent budgets.
+- **Zero Player OVR Policy:** Individual player cards, profiles, AI reports, and room rankings **never** display or compute an Overall Rating (`OVR`). Players are evaluated through verified tactical roles, career context, positional coverage, and squad synergy.
+- **No Match Gameplay / Match Simulation:** Focused strictly on **Club Selection + Live 10-Manager Auction + Squad Building + Explainable AI Analysis**.
+- **Server-Authoritative Concurrency:** Bids (`place_auction_bid`) and lot settlements (`settle_current_lot`) execute inside PostgreSQL `FOR UPDATE` row-locked transactions restricted exclusively to `service_role`, with `UNIQUE(room_id, player_id)` constraints preventing duplicate purchases or overspent budgets.
 
-## Features & Verified Dataset Scope
+## 2.0 Features & Verified Dataset Scope
 
-1. **9-Section Navigation:** Home, My Club, Player Collection, Live Auction, Squad Builder, AI Manager, Rankings, Profile, Settings.
-2. **Verified Player Database (116-Player Scope):** Currently seeded with **116 verified players** (active pros & retired legends) across **31 clubs** and **13 competitions** using Wikipedia/Wikimedia Commons attribution. This is a curated verified catalog—not claimed as an exhaustive worldwide directory—and includes an **Authorized JSON Dataset Importer** (`/api/players/import`) with duplicate prevention.
-3. **10-Slot Multiplayer Auction Rooms:** Always 10 occupied club-manager slots (`1..10` humans, with 7 AI manager personalities filling remaining slots), configurable budgets, squad sizes, increments, countdowns, anti-snipe extension, private auto-bid limits, live room chat, and reconnection recovery.
-4. **Interactive Squad Builder:** `4-3-3`, `4-4-2`, `4-2-3-1`, `3-5-2`, `4-1-2-1-2` formations with drag-and-drop or click assignment, natural vs out-of-position indicators, and persistent saving.
-5. **Explainable AI Tactical Director & Rankings:** Department grades with reasoning, player combination insights, missing-role alerts, smart auction targets, multi-squad comparison (connected to live/completed rooms & saved squads), conversational assistant, and post-auction room leaderboards.
+1. **9-Section Navigation + Dark/Light Theme:** Home, My Club, Player Collection, Live Auction, Squad Builder, AI Manager, Rankings, Profile, Settings — complete with persistent Dark & Light mode.
+2. **Verified Player & Club Database (`660` Players · `50` Clubs · `19` Competitions):**
+   - Seeded with **660 verified unique players** (`656` with verified Wikimedia Commons portraits; `6` candidates skipped due to missing thumbnails, logged in `scripts/seed_report.json`).
+   - Covers **50 global clubs** (`18` verified free-licensed Wikimedia Commons crests + `32` clearly labeled Custom Alternative Club Identities) across **19 competitions**, plus an **Authorized JSON Dataset Importer** (`/api/players/import`).
+3. **Collectible Card Art Studio (Anime Default + Realistic Mode):** Consistent head-safe portrait framing (`object-[50%_15%]`), rarity tiers (`Legendary`, `Icon`, `Gold Elite`, `Blue All-Star`, `Special Edition`, `Common`), and toggleable Anime / Realistic rendering.
+4. **Three Auction Game Modes (`10` Occupied Slots Always):**
+   - **Mode A (`ai`):** Play against configurable AI difficulties & personalities across chosen clubs.
+   - **Mode B (`friends`):** Private rooms, invite URLs, Ready status checks, AI fill, and Rematch.
+   - **Mode C (`matchmaking`):** Server-side public matchmaking (`POST /api/rooms/matchmake`) with reconnect recovery.
+5. **Live Auction Arena:** Quick bids (`+1/+5/+10/+25/+50`), custom bid input, bid animations & hammer `SOLD`/`UNSOLD` overlays, Web Audio sound FX with volume control, Live Squad Purchase Tracker, Private RLS-locked Watchlist, Smart Budgets (`ai_recommended`, `random`, `preset`, `custom`), proportional `lot_starting_bid`, AI strategic commentary, and mobile bottom bid dock.
 
 ## Environment Variables (Server vs Client Separation)
 

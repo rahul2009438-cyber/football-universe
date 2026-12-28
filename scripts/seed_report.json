@@ -1,0 +1,34 @@
+{
+  "leagues_count": 19,
+  "clubs_count": 50,
+  "clubs_with_official_wikimedia_crest": 18,
+  "players_count": 660,
+  "players_with_usable_portraits": 656,
+  "failed_or_skipped_count": 6,
+  "failed_samples": [
+    {
+      "player": "Ryota Tsuzuki",
+      "reason": "No Wikimedia Commons thumbnail"
+    },
+    {
+      "player": "Marco Amelia",
+      "reason": "No Wikimedia Commons thumbnail"
+    },
+    {
+      "player": "Kentaro Hayashi",
+      "reason": "No Wikimedia Commons thumbnail"
+    },
+    {
+      "player": "David Suazo",
+      "reason": "No Wikimedia Commons thumbnail"
+    },
+    {
+      "player": "Fulvio Collovati",
+      "reason": "No Wikimedia Commons thumbnail"
+    },
+    {
+      "player": "Bo\u0161tjan Cesar",
+      "reason": "No Wikimedia Commons thumbnail"
+    }
+  ]
+}
