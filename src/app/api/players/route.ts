@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+
+export async function GET(req: NextRequest) {
+  try {
+    const admin = createAdminClient();
+    const { searchParams } = new URL(req.url);
+
+    const search = (searchParams.get('q') ?? '').trim();
+    const position = (searchParams.get('position') ?? '').trim();
+    const league = (searchParams.get('league') ?? '').trim();
+    const category = (searchParams.get('category') ?? '').trim();
+    const era = (searchParams.get('era') ?? '').trim();
+    const nationality = (searchParams.get('nationality') ?? '').trim();
+    const sort = searchParams.get('sort') ?? 'base_auction_value';
+    const order = searchParams.get('order') === 'asc';
+    const page = Math.max(1, Number(searchParams.get('page') ?? '1'));
+    const limit = Math.min(60, Math.max(1, Number(searchParams.get('limit') ?? '24')));
+
+    let query = admin.from('players').select('*', { count: 'exact' });
+
+    if (search) {
+      query = query.or(
+        `common_name.ilike.%${search}%,full_name.ilike.%${search}%,club_name.ilike.%${search}%,nationality.ilike.%${search}%`,
+      );
+    }
+    if (position && position !== 'ALL') {
+      query = query.eq('position', position);
+    }
+    if (league && league !== 'ALL') {
+      query = query.eq('league_id', league);
+    }
+    if (category && category !== 'ALL') {
+      query = query.eq('card_category', category);
+    }
+    if (era === 'retired') {
+      query = query.eq('is_retired', true);
+    } else if (era === 'active') {
+      query = query.eq('is_retired', false);
+    }
+    if (nationality && nationality !== 'ALL') {
+      query = query.ilike('nationality', `%${nationality}%`);
+    }
+
+    const allowedSort = ['base_auction_value', 'common_name', 'birth_year', 'nationality'];
+    const sortCol = allowedSort.includes(sort) ? sort : 'base_auction_value';
+    query = query.order(sortCol, { ascending: order });
+
+    const from = (page - 1) * limit;
+    const to = from + limit - 1;
+    const { data, count, error } = await query.range(from, to);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      players: data ?? [],
+      total: count ?? 0,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil((count ?? 0) / limit)),
+    });
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to fetch players' }, { status: 500 });
+  }
+}
