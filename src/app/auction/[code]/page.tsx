@@ -424,7 +424,12 @@ export default function LiveAuctionRoomPage() {
     await fetchState();
   }
 
-  async function handleUpdateRoomSettings(patch: { visibility?: 'public' | 'private'; countdown_seconds?: number; bid_increment?: number }) {
+  async function handleUpdateRoomSettings(patch: {
+    visibility?: 'public' | 'private';
+    countdown_seconds?: number;
+    bid_increment?: number;
+    round_mode?: 'mixed' | 'positional_rounds';
+  }) {
     const res = await fetch(`/api/rooms/${roomCode}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1261,6 +1266,17 @@ export default function LiveAuctionRoomPage() {
                     >
                       Min Inc: €{room.config.bid_increment}M
                     </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateRoomSettings({
+                          round_mode: room.config.round_mode === 'positional_rounds' ? 'mixed' : 'positional_rounds',
+                        })
+                      }
+                      className="col-span-3 rounded-lg border border-purple-400/40 bg-white/80 py-1.5 text-[11px] font-bold text-slate-900 dark:bg-black/40 dark:text-white"
+                    >
+                      Sequence: {room.config.round_mode === 'positional_rounds' ? 'Position Rounds (GK→DEF→MID→FWD)' : 'Mixed Random Sequence'}
+                    </button>
                   </div>
                 </div>
               )}
@@ -1351,8 +1367,8 @@ export default function LiveAuctionRoomPage() {
                       Auction Draft Room Queue ({queuePreviewPlayers.length} verified lots · Same sequence for all 10 clubs)
                     </p>
                   </div>
-                  <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
-                    {queuePreviewPlayers.slice(0, 20).map((qp, idx) => {
+                  <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
+                    {queuePreviewPlayers.map((qp, idx) => {
                       const isFeatured = (room.featured_player_ids ?? []).includes(qp.id);
                       return (
                         <div
