@@ -45,14 +45,17 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
       await admin.from('room_participants').update({ auto_bid_max: null }).eq('room_id', room.id);
 
       // Post social purchase announcement for human winners
-      if (settleRes?.outcome === 'sold' && settleRes?.winner_participant_id && settleRes?.player_id) {
+      const settledSnap = settleRes?.settled_lot as
+        | { winner_slot_id?: string | null; player_id?: string | null; price?: number | null }
+        | undefined;
+      if (settleRes?.outcome === 'sold' && settledSnap?.winner_slot_id && settledSnap?.player_id) {
         const [{ data: winnerPart }, { data: soldPlayer }] = await Promise.all([
           admin
             .from('room_participants')
             .select('user_id, is_ai, club_id, club_name, manager_name')
-            .eq('id', settleRes.winner_participant_id)
+            .eq('id', settledSnap.winner_slot_id)
             .maybeSingle(),
-          admin.from('players').select('common_name').eq('id', settleRes.player_id).maybeSingle(),
+          admin.from('players').select('common_name').eq('id', settledSnap.player_id).maybeSingle(),
         ]);
         if (winnerPart && !winnerPart.is_ai && winnerPart.user_id && soldPlayer) {
           await admin.from('community_feed').insert({
@@ -60,8 +63,12 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
             event_type: 'purchase',
             club_name: winnerPart.club_name,
             title: `Signed ${soldPlayer.common_name}`,
-            detail: `${winnerPart.club_name} (${winnerPart.manager_name}) secured ${soldPlayer.common_name} in Room ${room.room_code} for €${settleRes.price}M.`,
-            metadata: { room_code: room.room_code, player_id: settleRes.player_id, price: settleRes.price },
+            detail: `${winnerPart.club_name} (${winnerPart.manager_name}) secured ${soldPlayer.common_name} in Room ${room.room_code} for €${settledSnap.price ?? 0}M.`,
+            metadata: {
+              room_code: room.room_code,
+              player_id: settledSnap.player_id,
+              price: settledSnap.price ?? 0,
+            },
           });
         }
       }

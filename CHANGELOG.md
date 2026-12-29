@@ -1,5 +1,18 @@
 # Changelog — Football Universe
 
+## [4.0.0] — 2026-12-29
+
+### Football Universe 4.0 — Next-Generation Global Football Ecosystem
+- **Advanced Player Auction Pool System (`src/lib/pool-engine.ts`, `/api/pools/preview`, `/auction`, `/api/rooms`):**
+  - Added 4 selectable auction player pool modes (`Legends Only`, `Present Stars`, `Mixed Universe` with 50/50, 30/70, 70/30 blends, and `Classic Random`) plus the **Custom Player Pool Builder** (`GK/DEF/MID/FWD`, Young/Experienced, Era, Active/Legends, Specific Countries, Specific Leagues, Specific Clubs) and **Position-Based Auction Rounds** (`GK → DEF → MID → FWD`).
+  - Added live eligible-player pool preview, duplicate-free sequence locking, and identical `player_queue` distribution across all 10 clubs in AI, Friends, and Matchmaking modes.
+- **Player Discovery & Intelligence (`/discover`, `/api/discover`, `/players/[id]`):**
+  - Built **Player Discovery Center** with **Present Stars**, **Legendary Archive** (era + position filters), **Young Talent Radar** (age band U20/U22/23–25, position, league filters), **Hidden Gems** (explainable low-base multi-role profiles), **Position-Specific Discovery** (GK/DEF/MID/Wingers/Strikers), **Player Comparison Studio** (up to 4 players side by side), **Availability Intelligence** (`On Block`, `Queued`, `Unsold`, `Signed`, `Ready`), **Career Timelines**, and **Scouting Reports**.
+- **Advanced Live Auction Room (`/auction/[code]`, `/api/rooms/[code]`):**
+  - Added **Auction Draft Room** with **Host Queue Manager** (reorder upcoming lots), **Featured Player Lots**, **Auction Strategy Dashboard**, **Bid Activity Heatmap**, **Auction Statistics Dashboard**, **Synchronized Pause/Resume**, **Room Chat Moderation (Mute)** + **Emoji Reactions**, **Spectator Mode**, and **Shareable Signing Card PNG Export**.
+- **Club Management, Chemistry & Social Ecosystem (`/club`, `/squad`, `/vault`, `/community`, `/profile`, `/club/share/[id]`):**
+  - Added explainable **Squad Chemistry Insights** (`src/lib/ai/chemistry-engine.ts`), **Bench Optimization**, **Squad Presentation Mode**, **Club Identity Studio** (`banner_style`, `typography_style`), **Public Club Showcases**, **Friends Club Comparison**, **Manager Following** (`manager_follows`), **Community Rankings**, **Tournament-Style Auction Events** (`auction_events`), **Club Announcement Feed** (`community_feed`), and **Profile Progression & Trophy Cabinet**.
+
 ## [3.0.0] — 2026-12-29
 
 ### Football Universe 3.0 Master Upgrade: Live Auction Engine Overhaul, Club Vault, Zero Universal XI, Real Kits & Currency System

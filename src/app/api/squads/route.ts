@@ -92,6 +92,8 @@ export async function PUT(req: NextRequest) {
       ),
     ];
 
+    // Strict Zero-Universal-XI & Ownership Enforcement:
+    // Every player placed in a squad MUST be purchased in an auction by this manager.
     if (parsed.data.participant_id) {
       const { data: part } = await admin
         .from('room_participants')
@@ -149,6 +151,17 @@ export async function PUT(req: NextRequest) {
       payload.tactical_presets = parsed.data.tactical_presets;
     }
 
+    const postSquadFeed = async (squadName: string, formation: string, style: string, count: number) => {
+      await admin.from('community_feed').insert({
+        user_id: user.id,
+        event_type: 'squad',
+        club_name: squadName,
+        title: `Updated Squad Formation (${formation})`,
+        detail: `${squadName} locked a ${formation} (${style}) tactical arrangement with ${count} owned player(s).`,
+        metadata: { formation, tactical_style: style, player_count: count },
+      });
+    };
+
     if (payload.room_id && payload.participant_id) {
       const { data, error } = await admin
         .from('squads')
@@ -156,6 +169,7 @@ export async function PUT(req: NextRequest) {
         .select()
         .single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      await postSquadFeed(parsed.data.name, parsed.data.formation, parsed.data.tactical_style, requestedIds.length);
       return NextResponse.json({ squad: data });
     }
 
@@ -169,11 +183,13 @@ export async function PUT(req: NextRequest) {
     if (existing) {
       const { data, error } = await admin.from('squads').update(payload).eq('id', existing.id).select().single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      await postSquadFeed(parsed.data.name, parsed.data.formation, parsed.data.tactical_style, requestedIds.length);
       return NextResponse.json({ squad: data });
     }
 
     const { data, error } = await admin.from('squads').insert(payload).select().single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    await postSquadFeed(parsed.data.name, parsed.data.formation, parsed.data.tactical_style, requestedIds.length);
     return NextResponse.json({ squad: data });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to save squad' }, { status: 500 });

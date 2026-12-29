@@ -66,6 +66,18 @@ export default async function ShareableClubProfilePage({ params }: { params: Pro
   const awayKit = { ...defaultKitForClub('away', club, fb), ...(identity?.away_kit_config ?? {}), slot: 'away' as const };
   const thirdKit = { ...defaultKitForClub('third', club, fb), ...(identity?.third_kit_config ?? {}), slot: 'third' as const };
 
+  const purchasedByPlayerId = new Map(
+    ((purchased ?? []) as (PurchaseRecord & { player?: Player })[])
+      .filter((pur) => pur.player)
+      .map((pur) => [pur.player_id, pur.player!]),
+  );
+  const starterEntries = squad
+    ? Object.entries(squad.lineup?.starters ?? {})
+        .filter(([, pid]) => Boolean(pid))
+        .map(([slot, pid]) => ({ slot: slot.toUpperCase(), player: purchasedByPlayerId.get(pid!) }))
+        .filter((x) => Boolean(x.player))
+    : [];
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <Link href="/club" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-amber-500 dark:text-zinc-400">
@@ -122,6 +134,31 @@ export default async function ShareableClubProfilePage({ params }: { params: Pro
           </div>
         </div>
       </div>
+
+      {/* Saved Tactical Starting XI (Owned Players Only) */}
+      {squad && starterEntries.length > 0 && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-white/95 p-5 dark:border-emerald-400/25 dark:bg-[#0d111a]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              Saved Formation XI · {squad.name} ({squad.formation})
+            </h2>
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-300">
+              {squad.tactical_style} · {starterEntries.length} Starters
+            </span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3 md:grid-cols-4">
+            {starterEntries.map((st) => (
+              <div
+                key={st.slot}
+                className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-white/10 dark:bg-black/40"
+              >
+                <span className="font-mono text-[10px] font-black text-amber-600 dark:text-amber-300">{st.slot}</span>
+                <span className="truncate font-bold text-slate-900 dark:text-white ml-2">{st.player!.common_name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Purchased Vault Signings (Only Owned Players) */}
       <div className="rounded-2xl border border-slate-200 bg-white/95 p-5 dark:border-white/10 dark:bg-[#0d111a]">
