@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ClubCrest } from '@/components/ClubCrest';
 import { DivisionClubPicker } from '@/components/DivisionClubPicker';
+import { useThemeArt } from '@/components/ThemeArtProvider';
 import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG, recommendRoomBudget } from '@/lib/constants';
 import { createClient } from '@/lib/supabase/client';
 import type { AIDifficulty, AIPersonality, AuctionMode, Club, League } from '@/types/football';
@@ -41,6 +42,7 @@ interface RoomListItem {
 function AuctionLobbyContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { formatPrice, currency } = useThemeArt();
   const paramMode = searchParams.get('mode') as AuctionMode | null;
   const paramClub = searchParams.get('club');
 
@@ -434,14 +436,14 @@ function AuctionLobbyContent() {
                           : 'border-slate-900/10 bg-white text-slate-700 dark:border-white/10 dark:bg-black/40 dark:text-zinc-300'
                       }`}
                     >
-                      €{val}M
+                      {formatPrice(val)}
                     </button>
                   ))}
                 </div>
               )}
 
               {budgetMode === 'custom' && (
-                <div className="mt-2.5">
+                <div className="mt-2.5 flex items-center gap-2">
                   <input
                     type="number"
                     min={150}
@@ -450,20 +452,25 @@ function AuctionLobbyContent() {
                     onChange={(e) => setStartingBudget(Number(e.target.value))}
                     className="w-full rounded-lg border border-slate-900/15 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-black/60 dark:text-white"
                   />
+                  <span className="shrink-0 font-mono text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                    ({formatPrice(startingBudget)})
+                  </span>
                 </div>
               )}
 
               {budgetMode === 'ai_recommended' && (
                 <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
                   <BrainCircuit className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{aiBudgetSuggestion.explanation}</span>
+                  <span>
+                    AI recommends {formatPrice(aiBudgetSuggestion.recommended, { includeBaseWhenConverted: currency !== 'EUR' })} for {squadSize} squad slots across {poolSize} pool lots.
+                  </span>
                 </div>
               )}
 
               {budgetMode === 'random' && (
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-500 dark:text-zinc-400">Min Budget (€M)</label>
+                    <label className="text-[10px] text-slate-500 dark:text-zinc-400">Min ({formatPrice(randomMin)})</label>
                     <input
                       type="number"
                       min={150}
@@ -474,7 +481,7 @@ function AuctionLobbyContent() {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 dark:text-zinc-400">Max Budget (€M)</label>
+                    <label className="text-[10px] text-slate-500 dark:text-zinc-400">Max ({formatPrice(randomMax)})</label>
                     <input
                       type="number"
                       min={200}
@@ -691,7 +698,7 @@ function AuctionLobbyContent() {
                       <Bot className="h-3.5 w-3.5 text-purple-500" /> {r.ai_count} AI
                     </span>
                     <span className="font-semibold text-slate-700 dark:text-zinc-300">
-                      {r.mode?.toUpperCase() ?? 'AI'} · €{r.config?.starting_budget ?? 750}M
+                      {r.mode?.toUpperCase() ?? 'AI'} · {formatPrice(r.config?.starting_budget ?? 750)}
                     </span>
                   </div>
                 </Link>
