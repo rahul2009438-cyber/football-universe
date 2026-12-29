@@ -239,18 +239,20 @@ async function main() {
 
     // Host outbids to a distinct winning amount so Host holds a purchased player in their Vault
     const winAmount = openBid + 12;
-    const whoLostSim = sim1.status === 200 ? cookie2 : cookie1;
-    await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}/bid`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: whoLostSim },
-      body: JSON.stringify({ player_id: lotPlayerId, amount: winAmount - 2 }),
-    });
+    if (sim1.status === 200) {
+      const friendOutbid = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}/bid`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+        body: JSON.stringify({ player_id: lotPlayerId, amount: winAmount - 2 }),
+      });
+      assert(friendOutbid.status === 200, `Friend counter-bid failed: ${friendOutbid.status}`);
+    }
     const hostWinRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}/bid`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
       body: JSON.stringify({ player_id: lotPlayerId, amount: winAmount }),
     });
-    assert(hostWinRes.status === 200, 'Host outbid succeeded');
+    assert(hostWinRes.status === 200, `Host outbid failed: ${hostWinRes.status}`);
 
     const settleRes = await admin.rpc('settle_current_lot', { p_room_id: liveB.room.id, p_force: true });
     assert(
