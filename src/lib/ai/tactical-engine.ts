@@ -1,3 +1,4 @@
+import { computeExplainableChemistry } from '@/lib/ai/chemistry-engine';
 import { FORMATIONS } from '@/lib/constants';
 import type { Player, Position, RankingEntry, RoomConfig, RoomParticipant, SquadAnalysisReport } from '@/types/football';
 
@@ -180,6 +181,16 @@ export function analyzeSquadDeterministic(params: {
     recommended_formations: recommendedFormations,
     tactical_improvements: tacticalImprovements,
     recommended_targets: recommendedTargets,
+    chemistry: (() => {
+      const ch = computeExplainableChemistry(squadPlayers, formation);
+      return {
+        nationality_links: ch.nationality_links,
+        league_links: ch.league_links,
+        club_links: ch.club_links,
+        positional_fit_summary: ch.positional_fit_summary,
+        formula_explanation: ch.formula_explanation,
+      };
+    })(),
     executive_summary:
       squadPlayers.length === 0
         ? 'No players drafted yet. Enter a live auction or add players to unlock full tactical diagnostics.'

@@ -59,6 +59,8 @@ const ClubIdentitySchema = z.object({
   is_public: z.boolean().optional(),
   stadium_name: z.string().min(2).max(80).default('Universe Arena'),
   stadium_theme: z.string().min(2).max(40).default('floodlight-arena'),
+  banner_style: z.enum(['gradient-clash', 'clean-carbon', 'gold-heritage', 'neon-pitch']).default('gradient-clash'),
+  typography_style: z.enum(['modern-sans', 'classic-serif', 'condensed-pro']).default('modern-sans'),
   motto: z.string().max(100).default('Built for Glory'),
 });
 
@@ -122,6 +124,19 @@ export async function PUT(req: NextRequest) {
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    const { data: prof } = await admin.from('profiles').select('display_name, username').eq('id', user.id).maybeSingle();
+    if (parsed.data.is_public !== false) {
+      await admin.from('community_feed').insert({
+        user_id: user.id,
+        event_type: 'kit',
+        club_name: parsed.data.custom_name,
+        title: `Updated Club Identity & Kit Studio (${prof?.display_name ?? prof?.username ?? 'Manager'})`,
+        detail: `${parsed.data.custom_name} refreshed custom kit patterns and "${parsed.data.motto}" club branding.`,
+        metadata: { stadium_name: parsed.data.stadium_name, banner_style: parsed.data.banner_style },
+      });
+    }
+
     return NextResponse.json({ identity: data });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to save club identity' }, { status: 500 });
