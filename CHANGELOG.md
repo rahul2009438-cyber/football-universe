@@ -1,5 +1,24 @@
 # Changelog — Football Universe
 
+## [3.0.0] — 2026-12-29
+
+### Football Universe 3.0 Master Upgrade: Live Auction Engine Overhaul, Club Vault, Zero Universal XI, Real Kits & Currency System
+- **Live Auction Engine Repair & Stuck Crest/SOLD Glitch Fix (`003_universe_3_upgrade.sql` + `src/app/auction/[code]/page.tsx`):**
+  - Added atomic `last_settled_lot` snapshot & `unsold_queue` inside `settle_current_lot`, plus `start_reauction_round` RPC (`service_role` only).
+  - Replaced racing toast effect with an explicit finite-state SOLD/UNSOLD overlay machine (`dismissedOverlaysRef` + isolated `2200ms` timer + click dismiss) so winning club crests disappear reliably before the next lot loads.
+  - Added clear bid status badges (`BID_SUBMITTED`, `BID_ACCEPTED`, `HIGHEST_BIDDER`, `OUTBID`, `AUCTION_SOLD`, `AUCTION_UNSOLD`), server-clock countdown sync, Live Bid Activity (`Manager -> Club -> Amount -> Timestamp`) with searchable filter, Auction Replay, Fairness Monitor, Position Requirement Alerts, Budget Warnings, Auction Notifications, and Unsold Re-Auction rounds.
+- **Removed Universal First XI & Built Exclusive Club Vault (`src/app/vault/page.tsx`, `/api/vault`, `/api/squads`):**
+  - Removed unpurchased sandbox pool & `Universe First XI` from `/squad` and synthetic pool presets from `/ai-manager`.
+  - Enforced server-side ownership validation (`PUT /api/squads` verifies every starter/bench/reserve player exists in confirmed `purchases` for that manager/club).
+  - Built `/vault` with Individual Club Vault, Financial Dashboard (initial, remaining, total spent, avg/high/low price), 10-Club Room Squad Dashboard & Comparison, Transfer Ledger export, Smart Budget Planner, and Global Player Ownership Lookup.
+- **Multi-Currency Conversion & Memory (`USD $`, `INR ₹`, `EUR €`) (`src/lib/currency.ts`, `/api/fx`, `ThemeArtProvider`):**
+  - Added live ECB/Frankfurter FX API with 6-hour server cache, transparent baseline fallback, Indian comma formatting (`en-IN`) + Lakh/Crore notation for INR, Billion/Million notation for USD & EUR, and persisted `localStorage` + `profiles.preferences.currency` memory without altering underlying server EUR bids.
+- **Real Club Kit Customization Studio (`src/components/KitCustomizer.tsx`, `/club`, `/club/share/[id]`):**
+  - Added full visual editor for Home, Away, and Third kits (9 geometric patterns, 4 collar styles, 4 sleeve styles, 8 color channels, shorts, socks, squad number, back name, chest label, and Kit Preset Library) + Public Shareable Club Profiles.
+- **Database Completion & Verification (`919` Clubs, `849` Verified Official Crests, `49` Divisions, `660` Verified Players):**
+  - Added `0` duplicates verified across all `660` players (`205` active, `455` retired) and expanded clubs to `919` across `49` global divisions.
+  - Added Global Search (`/api/search` + `Ctrl+K` modal in `AppShell`), Player Value Analysis verdicts, and PNG Tactical Squad Sheet export.
+
 ## [2.1.0] — 2026-12-29
 
 ### World Clubs, Real Crests & eFootball / EA FC Division Club Choice
