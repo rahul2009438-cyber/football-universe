@@ -81,6 +81,11 @@ export default function DiscoverPage() {
   const [posFocus, setPosFocus] = useState<PositionFocus>('GK');
   const [portraitMode, setPortraitMode] = useState<ArtStyle>('realistic');
   const [search, setSearch] = useState('');
+  const [youngAgeBand, setYoungAgeBand] = useState<'all' | 'u20' | 'u22' | '23-25'>('all');
+  const [youngPos, setYoungPos] = useState<string>('ALL');
+  const [youngLeague, setYoungLeague] = useState<string>('ALL');
+  const [legendEra, setLegendEra] = useState<'all' | 'classic-icon' | 'modern-legend'>('all');
+  const [legendPos, setLegendPos] = useState<string>('ALL');
   const [compareList, setCompareList] = useState<Player[]>([]);
 
   useEffect(() => {
@@ -140,14 +145,33 @@ export default function DiscoverPage() {
     return filtered.slice(0, 48);
   }, [allPlayers, posFocus, search]);
 
+  const youngLeagues = useMemo(() => {
+    if (!data) return [];
+    return [...new Set(data.youngTalents.map((p) => p.league_name).filter(Boolean))].sort();
+  }, [data]);
+
   const activeList: GemPlayer[] = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
     let list: GemPlayer[] = [];
     if (tab === 'present') list = data.presentStars;
-    else if (tab === 'legends') list = data.legendsArchive;
-    else if (tab === 'young') list = data.youngTalents;
-    else if (tab === 'gems') list = data.hiddenGems;
+    else if (tab === 'legends') {
+      list = data.legendsArchive.filter((p) => {
+        if (legendEra !== 'all' && p.era !== legendEra) return false;
+        if (legendPos !== 'ALL' && p.position !== legendPos) return false;
+        return true;
+      });
+    } else if (tab === 'young') {
+      list = data.youngTalents.filter((p) => {
+        const approxAge = p.age ?? (p.birth_year ? 2026 - p.birth_year : 23);
+        if (youngAgeBand === 'u20' && approxAge > 20) return false;
+        if (youngAgeBand === 'u22' && approxAge > 22) return false;
+        if (youngAgeBand === '23-25' && (approxAge < 23 || approxAge > 25)) return false;
+        if (youngPos !== 'ALL' && p.position !== youngPos) return false;
+        if (youngLeague !== 'ALL' && p.league_name !== youngLeague) return false;
+        return true;
+      });
+    } else if (tab === 'gems') list = data.hiddenGems;
     else if (tab === 'positions') list = positionFiltered;
     if (!q) return list;
     return list.filter(
@@ -156,7 +180,7 @@ export default function DiscoverPage() {
         (p.club_name ?? '').toLowerCase().includes(q) ||
         p.nationality.toLowerCase().includes(q),
     );
-  }, [data, tab, positionFiltered, search]);
+  }, [data, tab, positionFiltered, search, youngAgeBand, youngPos, youngLeague, legendEra, legendPos]);
 
   return (
     <div className="space-y-6">
@@ -278,6 +302,78 @@ export default function DiscoverPage() {
           />
         </div>
       </div>
+
+      {/* Young Talent Radar & Legendary Archive Filters */}
+      {tab === 'young' && (
+        <div className={`${CARD_SURFACE} p-3 flex flex-wrap items-center gap-2 text-xs`}>
+          <span className="font-bold text-slate-600 dark:text-zinc-300">Radar Filters:</span>
+          <select
+            value={youngAgeBand}
+            onChange={(e) => setYoungAgeBand(e.target.value as 'all' | 'u20' | 'u22' | '23-25')}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-900 dark:border-white/15 dark:bg-black/40 dark:text-white"
+          >
+            <option value="all">All U25 Ages</option>
+            <option value="u20">U20 Wonderkids</option>
+            <option value="u22">U22 Emerging</option>
+            <option value="23-25">23–25 Prime Prospects</option>
+          </select>
+          <select
+            value={youngPos}
+            onChange={(e) => setYoungPos(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-900 dark:border-white/15 dark:bg-black/40 dark:text-white"
+          >
+            <option value="ALL">All Positions</option>
+            <option value="GK">GK</option>
+            <option value="DEF">DEF</option>
+            <option value="MID">MID</option>
+            <option value="FWD">FWD</option>
+          </select>
+          <select
+            value={youngLeague}
+            onChange={(e) => setYoungLeague(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-900 dark:border-white/15 dark:bg-black/40 dark:text-white"
+          >
+            <option value="ALL">All Leagues ({youngLeagues.length})</option>
+            {youngLeagues.map((lg) => (
+              <option key={lg} value={lg}>
+                {lg}
+              </option>
+            ))}
+          </select>
+          <span className="ml-auto text-[11px] font-bold text-sky-600 dark:text-sky-300">
+            {activeList.length} verified young talent(s)
+          </span>
+        </div>
+      )}
+
+      {tab === 'legends' && (
+        <div className={`${CARD_SURFACE} p-3 flex flex-wrap items-center gap-2 text-xs`}>
+          <span className="font-bold text-slate-600 dark:text-zinc-300">Archive Filters:</span>
+          <select
+            value={legendEra}
+            onChange={(e) => setLegendEra(e.target.value as 'all' | 'classic-icon' | 'modern-legend')}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-900 dark:border-white/15 dark:bg-black/40 dark:text-white"
+          >
+            <option value="all">All Legend Eras</option>
+            <option value="classic-icon">Classic Icons (Pre-2000)</option>
+            <option value="modern-legend">Modern Legends (2000–2024)</option>
+          </select>
+          <select
+            value={legendPos}
+            onChange={(e) => setLegendPos(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-900 dark:border-white/15 dark:bg-black/40 dark:text-white"
+          >
+            <option value="ALL">All Positions</option>
+            <option value="GK">GK</option>
+            <option value="DEF">DEF</option>
+            <option value="MID">MID</option>
+            <option value="FWD">FWD</option>
+          </select>
+          <span className="ml-auto text-[11px] font-bold text-amber-600 dark:text-amber-300">
+            {activeList.length} legendary record(s)
+          </span>
+        </div>
+      )}
 
       {/* Position Sub-Selector */}
       {tab === 'positions' && (

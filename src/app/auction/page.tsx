@@ -80,6 +80,10 @@ function AuctionLobbyContent() {
   const [customPositions, setCustomPositions] = useState<Position[]>([]);
   const [customTalentTier, setCustomTalentTier] = useState<'all' | 'young' | 'experienced'>('all');
   const [customEra, setCustomEra] = useState<'all' | 'classic-icon' | 'modern-legend' | 'active'>('all');
+  const [customNationalities, setCustomNationalities] = useState<string[]>([]);
+  const [customClubIds, setCustomClubIds] = useState<string[]>([]);
+  const [customClubSearch, setCustomClubSearch] = useState('');
+  const [leagueSearch, setLeagueSearch] = useState('');
   const [legendaryEnabled, setLegendaryEnabled] = useState(true);
   const [activeEnabled, setActiveEnabled] = useState(true);
   const [poolPreview, setPoolPreview] = useState<{
@@ -144,6 +148,8 @@ function AuctionLobbyContent() {
                   era_filter: customEra,
                   include_legends: legendaryEnabled,
                   include_active: activeEnabled,
+                  nationalities: customNationalities.length ? customNationalities : undefined,
+                  club_ids: customClubIds.length ? customClubIds : undefined,
                   league_ids: selectedLeagues.length ? selectedLeagues : undefined,
                 }
               : undefined,
@@ -156,7 +162,7 @@ function AuctionLobbyContent() {
         .finally(() => setPreviewLoading(false));
     }, 260);
     return () => clearTimeout(t);
-  }, [poolMode, legendsPct, roundMode, poolSize, selectedLeagues, legendaryEnabled, activeEnabled, customPositions, customTalentTier, customEra]);
+  }, [poolMode, legendsPct, roundMode, poolSize, selectedLeagues, legendaryEnabled, activeEnabled, customPositions, customTalentTier, customEra, customNationalities, customClubIds]);
 
   async function ensureAuth(): Promise<boolean> {
     const supabase = createClient();
@@ -245,6 +251,8 @@ function AuctionLobbyContent() {
                     era_filter: customEra,
                     include_legends: legendaryEnabled,
                     include_active: activeEnabled,
+                    nationalities: customNationalities.length ? customNationalities : undefined,
+                    club_ids: customClubIds.length ? customClubIds : undefined,
                     league_ids: selectedLeagues.length ? selectedLeagues : undefined,
                   }
                 : undefined,
@@ -746,6 +754,69 @@ function AuctionLobbyContent() {
                       Legends
                     </label>
                   </div>
+                  {/* Specific Countries */}
+                  <div>
+                    <span className="font-bold text-slate-600 dark:text-zinc-300 block mb-1">
+                      Specific Countries ({customNationalities.length ? customNationalities.join(', ') : 'All'})
+                    </span>
+                    <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+                      {[
+                        'Argentina', 'Brazil', 'England', 'France', 'Germany', 'Italy', 'Spain', 'Portugal',
+                        'Netherlands', 'Belgium', 'Croatia', 'Uruguay', 'Norway', 'Egypt', 'Nigeria', 'Japan', 'South Korea', 'India',
+                      ].map((nat) => (
+                        <button
+                          key={nat}
+                          type="button"
+                          onClick={() => toggleItem(customNationalities, nat, setCustomNationalities)}
+                          className={`rounded px-2 py-0.5 text-[10px] font-semibold border ${
+                            customNationalities.includes(nat)
+                              ? 'border-sky-500 bg-sky-500/20 text-sky-700 dark:text-sky-200'
+                              : 'border-slate-900/10 text-slate-600 dark:border-white/10 dark:text-zinc-400'
+                          }`}
+                        >
+                          {nat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {/* Specific Clubs */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-bold text-slate-600 dark:text-zinc-300">
+                        Specific Player Clubs ({customClubIds.length || 'All'})
+                      </span>
+                      <input
+                        type="text"
+                        value={customClubSearch}
+                        onChange={(e) => setCustomClubSearch(e.target.value)}
+                        placeholder="Filter clubs..."
+                        className="w-36 rounded border border-slate-900/15 bg-slate-50 px-2 py-0.5 text-[10px] dark:border-white/10 dark:bg-black/60 dark:text-white"
+                      />
+                    </div>
+                    <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+                      {clubs
+                        .filter((c) => {
+                          if (customClubIds.includes(c.id)) return true;
+                          const q = customClubSearch.trim().toLowerCase();
+                          return q ? c.name.toLowerCase().includes(q) || c.country.toLowerCase().includes(q) : true;
+                        })
+                        .slice(0, 24)
+                        .map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => toggleItem(customClubIds, c.id, setCustomClubIds)}
+                            className={`rounded px-2 py-0.5 text-[10px] font-semibold border ${
+                              customClubIds.includes(c.id)
+                                ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                : 'border-slate-900/10 text-slate-600 dark:border-white/10 dark:text-zinc-400'
+                            }`}
+                          >
+                            {c.name}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -803,25 +874,42 @@ function AuctionLobbyContent() {
             </div>
 
             <div>
-              <p className="mb-1 text-[11px] text-slate-500 dark:text-zinc-400">Competition Pool Filter (empty = All {leagues.length})</p>
-              <div className="flex flex-wrap gap-1.5">
-                {leagues.slice(0, 10).map((l) => {
-                  const active = selectedLeagues.includes(l.id);
-                  return (
-                    <button
-                      key={l.id}
-                      type="button"
-                      onClick={() => toggleItem(selectedLeagues, l.id, setSelectedLeagues)}
-                      className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
-                        active
-                          ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-200'
-                          : 'border-slate-900/10 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-black/30 dark:text-zinc-400'
-                      }`}
-                    >
-                      {l.name}
-                    </button>
-                  );
-                })}
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  Competition Pool Filter ({selectedLeagues.length || `All ${leagues.length}`})
+                </p>
+                <input
+                  type="text"
+                  value={leagueSearch}
+                  onChange={(e) => setLeagueSearch(e.target.value)}
+                  placeholder="Search 49 leagues..."
+                  className="w-36 rounded border border-slate-900/15 bg-slate-50 px-2 py-0.5 text-[10px] dark:border-white/10 dark:bg-black/60 dark:text-white"
+                />
+              </div>
+              <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                {leagues
+                  .filter((l) => {
+                    if (selectedLeagues.includes(l.id)) return true;
+                    const q = leagueSearch.trim().toLowerCase();
+                    return q ? l.name.toLowerCase().includes(q) || l.country.toLowerCase().includes(q) : true;
+                  })
+                  .map((l) => {
+                    const active = selectedLeagues.includes(l.id);
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => toggleItem(selectedLeagues, l.id, setSelectedLeagues)}
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                          active
+                            ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                            : 'border-slate-900/10 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-black/30 dark:text-zinc-400'
+                        }`}
+                      >
+                        {l.name}
+                      </button>
+                    );
+                  })}
               </div>
             </div>
 

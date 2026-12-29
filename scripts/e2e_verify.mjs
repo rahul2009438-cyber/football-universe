@@ -36,6 +36,7 @@ async function main() {
     console.log('1. Checking all pages return HTTP 200...');
     const routes = [
       '/',
+      '/discover',
       '/players',
       '/players/lionel-messi',
       '/club',
@@ -44,6 +45,7 @@ async function main() {
       '/squad',
       '/ai-manager',
       '/rankings',
+      '/community',
       '/profile',
       '/settings',
       '/auth',
@@ -54,12 +56,24 @@ async function main() {
     }
     console.log(`   PASS: ${routes.length} routes returned HTTP 200.`);
 
-    // Check 3.0 FX, Global Search, and 900+ Clubs
+    // Check 3.0/4.0 FX, Global Search, Discovery & Community APIs
     const fxRes = await (await fetch(`${BASE_URL}/api/fx`)).json();
     assert(fxRes?.rates?.USD > 0 && fxRes?.rates?.INR > 0, 'Currency FX rates returned');
     const srRes = await (await fetch(`${BASE_URL}/api/search?q=Madrid`)).json();
     assert((srRes.clubs ?? []).length > 0, 'Global Search returns Madrid clubs');
-    console.log(`   PASS: FX API (USD=${fxRes.rates.USD}, INR=${fxRes.rates.INR}) & Global Search verified.`);
+    const discRes = await (await fetch(`${BASE_URL}/api/discover?compare=pel,diego-maradona,kylian-mbapp,erling-haaland`)).json();
+    assert(
+      discRes?.counts?.totalPlayers >= 660 &&
+        discRes?.legendsArchive?.length > 0 &&
+        discRes?.presentStars?.length > 0 &&
+        discRes?.youngTalents?.length > 0 &&
+        discRes?.hiddenGems?.length > 0 &&
+        (discRes?.comparedPlayers ?? []).length >= 3,
+      'Discovery Center API verified across all tabs + 4-player compare',
+    );
+    const commRes = await (await fetch(`${BASE_URL}/api/community`)).json();
+    assert(Array.isArray(commRes?.showcases) && Array.isArray(commRes?.leaderboard), 'Community API verified');
+    console.log(`   PASS: FX (USD=${fxRes.rates.USD}, INR=${fxRes.rates.INR}), Global Search, Discovery & Community APIs verified.`);
 
     console.log('2. Checking 500+ players & 45+ clubs with official crest metadata...');
     const pRes = await fetch(`${BASE_URL}/api/players?limit=24`);
@@ -107,7 +121,7 @@ async function main() {
         .channel(`e2e-ping-${Date.now()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'auction_rooms' }, () => {})
         .subscribe((status) => {
-          if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          if (status === 'SUBSCRED' || status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
             sb1.removeChannel(ch);
             resolve(status);
           }
@@ -142,8 +156,33 @@ async function main() {
     assert(wlDel.status === 200, 'Watchlist delete succeeded');
     console.log('   PASS: Private Watchlist RLS & CRUD verified.');
 
-    console.log('5. Testing Mode A (AI), Mode B (Friends + Ready + Rematch), and Mode C (Matchmaking)...');
-    // Mode A via POST /api/rooms
+    console.log('5. Testing 4 Pool Modes, Custom Pool Builder, Positional Rounds & Duplicate-Free Sequence...');
+    for (const cfgTest of [
+      { label: 'legends_only', body: { pool_mode: 'legends_only', player_pool_size: 25 } },
+      { label: 'present_stars', body: { pool_mode: 'present_stars', player_pool_size: 25 } },
+      { label: 'mixed_universe_30_70', body: { pool_mode: 'mixed_universe', pool_mix: { legends_pct: 30, active_pct: 70 }, player_pool_size: 30 } },
+      { label: 'classic_random', body: { pool_mode: 'classic_random', player_pool_size: 25 } },
+      { label: 'custom_young_pos', body: { pool_mode: 'custom', round_mode: 'positional_rounds', player_pool_size: 20, custom_pool: { positions: ['MID', 'FWD'], talent_tier: 'young', include_legends: false, include_active: true } } },
+    ]) {
+      const pr = await (
+        await fetch(`${BASE_URL}/api/pools/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cfgTest.body),
+        })
+      ).json();
+      assert(pr.selectedCount > 0 && new Set(pr.queueIds).size === pr.queueIds.length, `Pool ${cfgTest.label} must have unique players`);
+      if (cfgTest.label === 'legends_only') {
+        assert(pr.previewPlayers.every((p) => p.is_retired === true), 'Legends Only must only contain retired legends');
+      }
+      if (cfgTest.label === 'present_stars') {
+        assert(pr.previewPlayers.every((p) => p.is_retired === false), 'Present Stars must only contain active players');
+      }
+    }
+    console.log('   PASS: All 4 Pool Modes + Custom Pool Builder + Positional Rounds verified (0 duplicates).');
+
+    console.log('6. Testing Mode A (AI), Mode B (Friends + Ready + Pause/Resume + Queue + Chat + Rematch), and Mode C (Matchmaking)...');
+    // Mode A via POST /api/rooms with Present Stars + Positional Rounds
     const modeARes = await fetch(`${BASE_URL}/api/rooms`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
@@ -164,8 +203,10 @@ async function main() {
           min_def: 4,
           min_mid: 3,
           min_fwd: 3,
-          player_pool_size: 15,
-          legendary_enabled: true,
+          player_pool_size: 20,
+          pool_mode: 'present_stars',
+          round_mode: 'positional_rounds',
+          legendary_enabled: false,
           active_enabled: true,
         },
       }),
@@ -175,9 +216,15 @@ async function main() {
     assert(modeARes.ok && modeAData.room?.room_code, `Mode A create failed: ${JSON.stringify(modeAData)}`);
 
     const modeAState = await (await fetch(`${BASE_URL}/api/rooms/${modeAData.room.room_code}`)).json();
-    assert(modeAState.participants.length === 10 && modeAState.room.ai_difficulty === 'expert', 'Mode A has 10 slots + expert');
+    assert(
+      modeAState.participants.length === 10 &&
+        modeAState.room.ai_difficulty === 'expert' &&
+        modeAState.room.player_queue.length === 20 &&
+        new Set(modeAState.room.player_queue).size === 20,
+      'Mode A has 10 slots, expert AI, and 20 unique queued players',
+    );
 
-    // Mode B (Friends) + User 2 Join + Toggle Ready
+    // Mode B (Friends) + User 2 Join + Identical Sequence Check + Host Queue/Featured + Toggle Ready
     const modeBRes = await fetch(`${BASE_URL}/api/rooms`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
@@ -187,6 +234,11 @@ async function main() {
         mode: 'friends',
         ai_difficulty: 'standard',
         club_id: cData.clubs[1].id,
+        config: {
+          pool_mode: 'mixed_universe',
+          pool_mix: { legends_pct: 50, active_pct: 50 },
+          player_pool_size: 20,
+        },
       }),
     });
     const modeBData = await modeBRes.json();
@@ -200,6 +252,32 @@ async function main() {
     });
     assert(joinBRes.status === 200, 'Friend User 2 joined Mode B room');
 
+    // Verify User 1 and User 2 see identical player sequence
+    const [bState1, bState2] = await Promise.all([
+      (await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, { headers: { Cookie: cookie1 } })).json(),
+      (await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, { headers: { Cookie: cookie2 } })).json(),
+    ]);
+    assert(
+      JSON.stringify(bState1.room.player_queue) === JSON.stringify(bState2.room.player_queue),
+      'All managers must receive identical player_queue sequence',
+    );
+
+    // Host marks Featured Lot & reorders first two lots in Queue Manager
+    const origQ = bState1.room.player_queue;
+    const swappedQ = [origQ[1], origQ[0], ...origQ.slice(2)];
+    const qUpdRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'update_queue', player_queue: swappedQ }),
+    });
+    assert(qUpdRes.status === 200, 'Host reordered queue');
+    const featRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'toggle_featured', player_id: swappedQ[0] }),
+    });
+    assert(featRes.status === 200, 'Host marked featured lot');
+
     const readyRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
@@ -207,13 +285,44 @@ async function main() {
     });
     assert(readyRes.status === 200, 'Toggle ready succeeded');
 
-    // Start Mode B, settle 1 lot cleanly via admin RPC, and verify Rematch
+    // Start Mode B, verify Pause & Resume, then settle 1 lot cleanly
     const startBRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
       body: JSON.stringify({ action: 'start' }),
     });
     assert(startBRes.status === 200, 'Mode B auction started cleanly');
+
+    const pauseRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'pause' }),
+    });
+    const pauseData = await pauseRes.json();
+    assert(pauseRes.status === 200 && pauseData.room?.status === 'paused', 'Host paused live auction');
+
+    const resumeRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'resume' }),
+    });
+    const resumeData = await resumeRes.json();
+    assert(resumeRes.status === 200 && resumeData.room?.status === 'live', 'Host resumed live auction');
+
+    // Room Chat, Emoji Reaction, and Host Mute Moderation
+    const chatRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ content: 'E2E tactical chat message!' }),
+    });
+    const chatData = await chatRes.json();
+    assert(chatRes.status === 200 && chatData.message?.id, 'Chat message posted');
+    const reactRes = await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}/chat`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ message_id: chatData.message.id, emoji: '🔥' }),
+    });
+    assert(reactRes.status === 200 && reactRes.json, 'Chat reaction toggled');
 
     const liveB = await (await fetch(`${BASE_URL}/api/rooms/${modeBData.room.room_code}`, { headers: { Cookie: cookie1 } })).json();
     assert(liveB.room.status === 'live' && liveB.room.current_player_id, 'Live player loaded');
@@ -387,7 +496,14 @@ async function main() {
     );
     console.log('   PASS: Mode A, Mode B (+ready, live bid, settle, rematch), and Mode C (matchmake + reconnect) verified.');
 
-    console.log('6. Testing AI Squad Analysis & Assistant APIs...');
+    console.log('7. Testing AI Squad Analysis, Chemistry, Social Follow & Assistant APIs...');
+    const followRes = await fetch(`${BASE_URL}/api/community`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ action: 'follow', following_user_id: d1.userId }),
+    });
+    assert(followRes.status === 200, 'Manager following succeeded');
+
     const aiRes = await fetch(`${BASE_URL}/api/ai/analyze-squad`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -412,12 +528,14 @@ async function main() {
 
     console.log('E2E_ALL_PASSED');
   } finally {
-    console.log('7. Cleaning up temporary E2E rooms & accounts...');
+    console.log('8. Cleaning up temporary E2E rooms, feed & accounts...');
     for (const rid of [...new Set(createdRoomIds)]) {
       await admin.from('auction_rooms').delete().eq('id', rid);
     }
     await admin.from('auction_rooms').delete().like('name', 'E2E Mode %');
     for (const uid of [...new Set(createdUserIds)]) {
+      await admin.from('community_feed').delete().eq('user_id', uid);
+      await admin.from('manager_follows').delete().or(`follower_user_id.eq.${uid},following_user_id.eq.${uid}`);
       await admin.auth.admin.deleteUser(uid);
     }
   }
