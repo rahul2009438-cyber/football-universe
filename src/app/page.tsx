@@ -28,6 +28,7 @@ export default async function HomePage() {
     { data: featuredPlayers },
     { data: featuredClubs },
     { data: recentRooms },
+    { data: recentPurchases },
   ] = await Promise.all([
     admin.from('players').select('*', { count: 'exact', head: true }),
     admin.from('clubs').select('*', { count: 'exact', head: true }),
@@ -45,6 +46,11 @@ export default async function HomePage() {
       .eq('visibility', 'public')
       .order('created_at', { ascending: false })
       .limit(4),
+    admin
+      .from('purchases')
+      .select('id, price, purchased_at, player:players(id, common_name, position, club_name), participant:room_participants(club_name, manager_name)')
+      .order('purchased_at', { ascending: false })
+      .limit(6),
   ]);
 
   return (
@@ -58,7 +64,7 @@ export default async function HomePage() {
           <div className="space-y-5 lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Football Universe 3.0 · Zero Player OVR
+              Football Universe 4.0 · Zero Player OVR
             </div>
             <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
               Command Your Club.{' '}
@@ -82,18 +88,32 @@ export default async function HomePage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
+                href="/discover"
+                className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-3 text-sm font-bold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                <Globe2 className="h-4 w-4 text-amber-300" />
+                Discovery Center
+              </Link>
+              <Link
                 href="/players"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20"
               >
                 <Users className="h-4 w-4 text-emerald-300" />
-                Explore {playerCount ?? 0}+ Player Cards
+                All {playerCount ?? 0} Players
+              </Link>
+              <Link
+                href="/community"
+                className="inline-flex items-center gap-2 rounded-xl border border-sky-400/40 bg-sky-500/15 px-4 py-3 text-sm font-bold text-sky-200 transition hover:bg-sky-500/25"
+              >
+                <Trophy className="h-4 w-4 text-sky-300" />
+                Community &amp; Events
               </Link>
               <Link
                 href="/vault"
                 className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm font-bold text-emerald-200 transition hover:bg-emerald-500/25"
               >
                 <Shield className="h-4 w-4 text-emerald-300" />
-                Club Vaults &amp; Kits
+                My Club Vault &amp; Watchlist
               </Link>
             </div>
           </div>
@@ -286,6 +306,45 @@ export default async function HomePage() {
           </div>
         )}
       </section>
+
+      {/* Trending Recent Auction Signings */}
+      {recentPurchases && recentPurchases.length > 0 && (
+        <section className="rounded-2xl border border-slate-900/10 bg-white/90 p-6 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Trending Recent Auction Signings</h2>
+              <p className="text-xs text-slate-600 dark:text-zinc-400">Live verified purchases completed across Football Universe rooms</p>
+            </div>
+            <Link href="/community" className="text-xs font-bold text-amber-600 hover:underline dark:text-amber-300">
+              Full Community Feed →
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {recentPurchases.map((pur) => {
+              const pObj = pur.player as unknown as { id: string; common_name: string; position: string } | null;
+              const partObj = pur.participant as unknown as { club_name: string; manager_name: string } | null;
+              if (!pObj) return null;
+              return (
+                <Link
+                  key={pur.id}
+                  href={`/players/${pObj.id}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-900/10 bg-slate-50 px-3.5 py-2.5 transition hover:border-amber-500/40 dark:border-white/10 dark:bg-black/35"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-black text-slate-900 dark:text-white">{pObj.common_name}</p>
+                    <p className="truncate text-[11px] text-slate-500 dark:text-zinc-400">
+                      Signed by {partObj?.club_name ?? 'Club'} · {pObj.position}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-lg bg-emerald-500/15 px-2 py-1 text-xs font-black text-emerald-700 dark:text-emerald-300">
+                    €{pur.price}M
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

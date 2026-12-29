@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, MapPin, Shield, Trophy } from 'lucide-react';
 import { ClubCrest } from '@/components/ClubCrest';
+import { FollowClubButton } from '@/components/FollowClubButton';
 import { KitSvgPreview } from '@/components/KitCustomizer';
 import { defaultKitForClub } from '@/lib/kits';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -71,7 +72,25 @@ export default async function ShareableClubProfilePage({ params }: { params: Pro
         <ArrowLeft className="h-3.5 w-3.5" /> Back to Club Studio
       </Link>
 
-      <div className="rounded-3xl border border-amber-500/35 bg-gradient-to-br from-slate-900 via-[#0c111b] to-black p-6 text-white shadow-2xl">
+      <div
+        className={`rounded-3xl border border-amber-500/35 p-6 text-white shadow-2xl ${
+          identity?.typography_style === 'classic-serif'
+            ? 'font-serif'
+            : identity?.typography_style === 'condensed-pro'
+              ? 'tracking-tight uppercase'
+              : ''
+        }`}
+        style={{
+          background:
+            identity?.banner_style === 'clean-carbon'
+              ? 'linear-gradient(135deg, #09090b, #18181b, #000000)'
+              : identity?.banner_style === 'gold-heritage'
+                ? 'linear-gradient(135deg, rgba(180,83,9,0.45), #0f0d0a, rgba(202,138,4,0.2))'
+                : identity?.banner_style === 'neon-pitch'
+                  ? 'linear-gradient(135deg, rgba(16,185,129,0.35), #071217, rgba(56,189,248,0.25))'
+                  : 'linear-gradient(135deg, #0f172a, #0c111b, #000000)',
+        }}
+      >
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div className="flex items-center gap-4">
             <ClubCrest club={club} fallbackName={clubName} size="xl" />
@@ -93,10 +112,13 @@ export default async function ShareableClubProfilePage({ params }: { params: Pro
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <KitSvgPreview kit={homeKit} club={club} clubName={clubName} size="sm" />
-            <KitSvgPreview kit={awayKit} club={club} clubName={clubName} size="sm" />
-            <KitSvgPreview kit={thirdKit} club={club} clubName={clubName} size="sm" />
+          <div className="flex flex-col items-end gap-3">
+            <FollowClubButton targetUserId={id} />
+            <div className="grid grid-cols-3 gap-2">
+              <KitSvgPreview kit={homeKit} club={club} clubName={clubName} size="sm" />
+              <KitSvgPreview kit={awayKit} club={club} clubName={clubName} size="sm" />
+              <KitSvgPreview kit={thirdKit} club={club} clubName={clubName} size="sm" />
+            </div>
           </div>
         </div>
       </div>
