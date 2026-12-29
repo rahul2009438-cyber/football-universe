@@ -325,6 +325,10 @@ export default function LiveAuctionRoomPage() {
   // Stable Countdown + Server AI / Settlement Ticker (doesn't thrash on every bid!)
   const roundEndsAtRef = useRef<string | null>(null);
   roundEndsAtRef.current = room?.round_ends_at ?? null;
+  const roomStateSigRef = useRef<string>('');
+  roomStateSigRef.current = room
+    ? `${room.status}:${room.current_player_id ?? ''}:${room.current_bid}:${room.highest_bidder_slot_id ?? ''}`
+    : '';
   const roomStatus = room?.status ?? null;
 
   useEffect(() => {
@@ -345,7 +349,11 @@ export default function LiveAuctionRoomPage() {
         const res = await fetch(`/api/rooms/${roomCode}/tick`, { method: 'POST' });
         const d = await res.json();
         if (d.ai_commentary) setAiCommentary(d.ai_commentary);
-        if (d.action === 'settled' || d.action === 'ai_bid' || d.action === 'human_auto_bid') {
+        const serverSig = d.state
+          ? `${d.state.status}:${d.state.current_player_id ?? ''}:${d.state.current_bid}:${d.state.highest_bidder_slot_id ?? ''}`
+          : null;
+        const drifted = Boolean(serverSig && serverSig !== roomStateSigRef.current);
+        if (drifted || d.action === 'settled' || d.action === 'ai_bid' || d.action === 'human_auto_bid') {
           await fetchState();
         }
       } catch {
@@ -353,7 +361,7 @@ export default function LiveAuctionRoomPage() {
       } finally {
         tickBusyRef.current = false;
       }
-    }, 1800);
+    }, 1500);
 
     return () => {
       clearInterval(timer);
