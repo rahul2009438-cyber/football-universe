@@ -18,6 +18,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { computeExplainableChemistry } from '@/lib/ai/chemistry-engine';
 import { FORMATIONS, POSITION_COLORS } from '@/lib/constants';
 import { PlayerCard } from '@/components/PlayerCard';
 import { useThemeArt } from '@/components/ThemeArtProvider';
@@ -47,6 +48,7 @@ function SquadBuilderContent() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [presentationMode, setPresentationMode] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<SquadAnalysisReport | null>(null);
 
@@ -148,6 +150,10 @@ function SquadBuilderContent() {
   const playerMap = useMemo(() => new Map(availablePlayers.map((p) => [p.id, p])), [availablePlayers]);
   const formDef = FORMATIONS[formation] ?? FORMATIONS['4-3-3'];
   const assignedStarterIds = new Set(Object.values(starters).filter(Boolean) as string[]);
+  const liveChemistry = useMemo(
+    () => computeExplainableChemistry(availablePlayers, formation || '4-3-3'),
+    [availablePlayers, formation],
+  );
 
   function assignToSlot(slotKey: string, playerId: string) {
     if (!playerMap.has(playerId)) return;
@@ -367,6 +373,18 @@ function SquadBuilderContent() {
           </button>
           <button
             type="button"
+            onClick={() => setPresentationMode((v) => !v)}
+            disabled={availablePlayers.length === 0}
+            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold disabled:opacity-40 ${
+              presentationMode
+                ? 'border-amber-400 bg-amber-400 text-black'
+                : 'border-purple-400/40 bg-purple-500/15 text-purple-700 dark:text-purple-200'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" /> {presentationMode ? 'Exit Showcase' : 'Presentation Mode'}
+          </button>
+          <button
+            type="button"
             onClick={exportSquadPng}
             disabled={availablePlayers.length === 0}
             title="Export PNG Pitch Sheet"
@@ -466,6 +484,97 @@ function SquadBuilderContent() {
             <Link href="/vault" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-white">
               <Vault className="h-4 w-4" /> Inspect Room Vaults
             </Link>
+          </div>
+        </div>
+      ) : presentationMode ? (
+        <div className="rounded-3xl border-2 border-amber-500/40 bg-gradient-to-br from-slate-950 via-[#071c13] to-slate-950 p-6 text-white shadow-2xl space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+            <div>
+              <span className="rounded-full bg-amber-400/20 px-3 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
+                SQUAD PRESENTATION SHOWCASE · ZERO OVR
+              </span>
+              <h2 className="mt-1 text-2xl font-black">{squadName}</h2>
+              <p className="text-xs text-emerald-300 font-semibold">
+                {formation} ({tacticalStyle}) · {assignedStarterIds.size}/11 Starters Placed · {liveChemistry.totalLinks} Verified Chemistry Links
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={exportSquadPng}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-black"
+              >
+                <Download className="h-3.5 w-3.5" /> Save Match Sheet PNG
+              </button>
+              <button
+                type="button"
+                onClick={() => setPresentationMode(false)}
+                className="rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white"
+              >
+                Back to Editor
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-12 items-start">
+            <div className="lg:col-span-8 relative aspect-[5/4] w-full overflow-hidden rounded-2xl border border-emerald-400/40 bg-gradient-to-b from-emerald-950 via-[#0a2d1e] to-emerald-950">
+              <div className="pointer-events-none absolute inset-4 rounded-xl border border-white/25" />
+              <div className="pointer-events-none absolute inset-x-4 top-1/2 h-px bg-white/25" />
+              <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/25" />
+              {formDef.slots.map((slot) => {
+                const pid = starters[slot.key];
+                const player = pid ? playerMap.get(pid) : undefined;
+                return (
+                  <div
+                    key={slot.key}
+                    style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2"
+                  >
+                    <div className="flex w-24 flex-col items-center rounded-xl border border-amber-400/60 bg-black/80 p-2 text-center shadow-xl">
+                      <span className={`rounded px-1.5 py-0.5 text-[9px] font-black ${POSITION_COLORS[slot.role]}`}>
+                        {slot.label}
+                      </span>
+                      <p className="mt-1 w-full truncate text-xs font-black text-white">
+                        {player ? player.common_name : 'Open Slot'}
+                      </p>
+                      {player && (
+                        <span className="truncate w-full text-[9px] text-zinc-400">{player.club_name}</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="lg:col-span-4 space-y-3 text-xs">
+              <div className="rounded-2xl border border-white/10 bg-black/40 p-4 space-y-2">
+                <p className="text-[11px] font-bold uppercase text-amber-300">Explainable Chemistry Links</p>
+                <p className="text-zinc-300">{liveChemistry.formula_explanation}</p>
+                <div className="space-y-1 pt-1">
+                  {liveChemistry.allLinks.slice(0, 5).map((lk, idx) => (
+                    <div key={idx} className="rounded-lg bg-white/5 px-2.5 py-1.5 text-[11px]">
+                      <strong className="uppercase text-emerald-300">{lk.type}: {lk.label}</strong>
+                      <div className="text-zinc-400">{lk.players.join(', ')}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-black/40 p-4 space-y-1.5">
+                <p className="text-[11px] font-bold uppercase text-sky-300">Substitutes &amp; Impact Options</p>
+                {bench.length === 0 ? (
+                  <p className="text-zinc-400">Assign up to 7 owned substitutes in Editor mode.</p>
+                ) : (
+                  bench.map((bid) => {
+                    const bp = playerMap.get(bid);
+                    return bp ? (
+                      <div key={bid} className="flex justify-between text-zinc-200">
+                        <span>{bp.position} · {bp.common_name}</span>
+                        <span className="text-zinc-400">{bp.club_name}</span>
+                      </div>
+                    ) : null;
+                  })
+                )}
+              </div>
+            </div>
           </div>
         </div>
       ) : (
@@ -683,6 +792,41 @@ function SquadBuilderContent() {
                         <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Explainable Chemistry Insights & Bench Optimization */}
+            <div className="space-y-2.5 rounded-2xl border border-emerald-500/30 bg-white/95 p-4 text-xs shadow-sm dark:border-emerald-400/25 dark:bg-[#0d111a]">
+              <div className="flex items-center justify-between">
+                <p className="font-extrabold text-emerald-700 dark:text-emerald-300">
+                  Explainable Squad Chemistry ({liveChemistry.totalLinks} verified links)
+                </p>
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  {liveChemistry.positionCoverageRatio}% XI Fit
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-zinc-400">{liveChemistry.formula_explanation}</p>
+              {liveChemistry.allLinks.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {liveChemistry.allLinks.slice(0, 6).map((lk, i) => (
+                    <span
+                      key={i}
+                      className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200"
+                    >
+                      {lk.type.toUpperCase()}: {lk.label} ({lk.players.length})
+                    </span>
+                  ))}
+                </div>
+              )}
+              {liveChemistry.benchOptimization.length > 0 && (
+                <div className="border-t border-slate-200 pt-2 dark:border-white/10 space-y-1">
+                  <p className="text-[10px] font-bold uppercase text-sky-600 dark:text-sky-300">Bench Optimization Notes</p>
+                  {liveChemistry.benchOptimization.slice(0, 3).map((b) => (
+                    <p key={b.playerId} className="text-[11px] text-slate-600 dark:text-zinc-300">
+                      <strong>{b.playerName}</strong> ({b.role}): {b.reason}
+                    </p>
                   ))}
                 </div>
               )}

@@ -21,9 +21,9 @@ import {
 import { ClubCrest } from '@/components/ClubCrest';
 import { DivisionClubPicker } from '@/components/DivisionClubPicker';
 import { useThemeArt } from '@/components/ThemeArtProvider';
-import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG, recommendRoomBudget } from '@/lib/constants';
+import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG, POOL_MODE_META, recommendRoomBudget } from '@/lib/constants';
 import { createClient } from '@/lib/supabase/client';
-import type { AIDifficulty, AIPersonality, AuctionMode, Club, League } from '@/types/football';
+import type { AIDifficulty, AIPersonality, AuctionMode, Club, League, Player, PoolMode, PoolRoundMode, Position } from '@/types/football';
 
 interface RoomListItem {
   id: string;
@@ -45,6 +45,8 @@ function AuctionLobbyContent() {
   const { formatPrice, currency } = useThemeArt();
   const paramMode = searchParams.get('mode') as AuctionMode | null;
   const paramClub = searchParams.get('club');
+  const paramPoolMode = searchParams.get('pool_mode') as PoolMode | null;
+  const paramEventId = searchParams.get('event_id');
 
   const [mode, setMode] = useState<AuctionMode>(
     paramMode === 'friends' || paramMode === 'matchmaking' ? paramMode : 'ai',
@@ -68,8 +70,30 @@ function AuctionLobbyContent() {
   const [bidIncrement, setBidIncrement] = useState(1);
   const [countdownSeconds, setCountdownSeconds] = useState(DEFAULT_ROOM_CONFIG.countdown_seconds);
   const [poolSize, setPoolSize] = useState(45);
+  const [poolMode, setPoolMode] = useState<PoolMode>(
+    paramPoolMode && ['legends_only', 'present_stars', 'mixed_universe', 'classic_random', 'custom'].includes(paramPoolMode)
+      ? paramPoolMode
+      : 'classic_random',
+  );
+  const [legendsPct, setLegendsPct] = useState<number>(50);
+  const [roundMode, setRoundMode] = useState<PoolRoundMode>('mixed');
+  const [customPositions, setCustomPositions] = useState<Position[]>([]);
+  const [customTalentTier, setCustomTalentTier] = useState<'all' | 'young' | 'experienced'>('all');
+  const [customEra, setCustomEra] = useState<'all' | 'classic-icon' | 'modern-legend' | 'active'>('all');
   const [legendaryEnabled, setLegendaryEnabled] = useState(true);
   const [activeEnabled, setActiveEnabled] = useState(true);
+  const [poolPreview, setPoolPreview] = useState<{
+    eligibleTotal: number;
+    eligibleLegends: number;
+    eligibleActive: number;
+    selectedCount: number;
+    byPosition: Record<Position, number>;
+    breakdown: { legendsCount: number; activeCount: number };
+    explanation: string;
+    insufficientTargetNote: string | null;
+    previewPlayers: Player[];
+  } | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [selectedLeagues, setSelectedLeagues] = useState<string[]>([]);
   const [selectedClubs, setSelectedClubs] = useState<string[]>([]);
   const [selectedPersonalities, setSelectedPersonalities] = useState<AIPersonality[]>([]);
@@ -97,6 +121,42 @@ function AuctionLobbyContent() {
     () => recommendRoomBudget({ squadSize, poolSize, countdownSeconds }),
     [squadSize, poolSize, countdownSeconds],
   );
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setPreviewLoading(true);
+      fetch('/api/pools/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pool_mode: poolMode,
+          pool_mix: { legends_pct: legendsPct, active_pct: 100 - legendsPct },
+          round_mode: roundMode,
+          player_pool_size: poolSize,
+          allowed_leagues: selectedLeagues,
+          legendary_enabled: poolMode === 'present_stars' ? false : legendaryEnabled,
+          active_enabled: poolMode === 'legends_only' ? false : activeEnabled,
+          custom_pool:
+            poolMode === 'custom'
+              ? {
+                  positions: customPositions.length ? customPositions : undefined,
+                  talent_tier: customTalentTier,
+                  era_filter: customEra,
+                  include_legends: legendaryEnabled,
+                  include_active: activeEnabled,
+                  league_ids: selectedLeagues.length ? selectedLeagues : undefined,
+                }
+              : undefined,
+        }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (typeof d?.eligibleTotal === 'number') setPoolPreview(d);
+        })
+        .finally(() => setPreviewLoading(false));
+    }, 260);
+    return () => clearTimeout(t);
+  }, [poolMode, legendsPct, roundMode, poolSize, selectedLeagues, legendaryEnabled, activeEnabled, customPositions, customTalentTier, customEra]);
 
   async function ensureAuth(): Promise<boolean> {
     const supabase = createClient();
@@ -128,7 +188,12 @@ function AuctionLobbyContent() {
       const res = await fetch('/api/rooms/matchmake', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ club_id: clubId }),
+        body: JSON.stringify({
+          club_id: clubId,
+          pool_mode: poolMode === 'custom' ? 'classic_random' : poolMode,
+          pool_mix: { legends_pct: legendsPct, active_pct: 100 - legendsPct },
+          round_mode: roundMode,
+        }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Matchmaking failed');
@@ -158,6 +223,7 @@ function AuctionLobbyContent() {
           mode,
           ai_difficulty: aiDifficulty,
           club_id: clubId,
+          event_id: paramEventId || null,
           config: {
             starting_budget: effectiveBudget,
             squad_size: squadSize,
@@ -166,8 +232,22 @@ function AuctionLobbyContent() {
             countdown_seconds: countdownSeconds,
             player_pool_size: poolSize,
             allowed_leagues: selectedLeagues,
-            legendary_enabled: legendaryEnabled,
-            active_enabled: activeEnabled,
+            legendary_enabled: poolMode === 'present_stars' ? false : legendaryEnabled,
+            active_enabled: poolMode === 'legends_only' ? false : activeEnabled,
+            pool_mode: poolMode,
+            pool_mix: { legends_pct: legendsPct, active_pct: 100 - legendsPct },
+            round_mode: roundMode,
+            custom_pool:
+              poolMode === 'custom'
+                ? {
+                    positions: customPositions.length ? customPositions : undefined,
+                    talent_tier: customTalentTier,
+                    era_filter: customEra,
+                    include_legends: legendaryEnabled,
+                    include_active: activeEnabled,
+                    league_ids: selectedLeagues.length ? selectedLeagues : undefined,
+                  }
+                : undefined,
             budget_mode: budgetMode,
             random_budget_min: randomMin,
             random_budget_max: randomMax,
@@ -309,6 +389,22 @@ function AuctionLobbyContent() {
               <p className="max-w-2xl text-xs text-slate-700 dark:text-zinc-300">
                 Server-side allocator matches you into an open public matchmaking lobby with real authenticated users (and fills remaining slots with AI when launched). Duplicate participation is prevented &amp; disconnects automatically reconnect.
               </p>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {(['classic_random', 'present_stars', 'legends_only', 'mixed_universe'] as PoolMode[]).map((pm) => (
+                  <button
+                    key={pm}
+                    type="button"
+                    onClick={() => setPoolMode(pm)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                      poolMode === pm
+                        ? 'border-emerald-500 bg-emerald-500 text-black'
+                        : 'border-slate-900/15 bg-white/80 text-slate-700 dark:border-white/15 dark:bg-black/40 dark:text-zinc-300'
+                    }`}
+                  >
+                    {POOL_MODE_META[pm].label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <ClubCrest club={chosenClubObj} size="md" />
@@ -543,20 +639,148 @@ function AuctionLobbyContent() {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-3 text-xs">
-              <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-zinc-300">
-                <input type="checkbox" checked={activeEnabled} onChange={(e) => setActiveEnabled(e.target.checked)} className="accent-amber-400" />
-                Active Players ON
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-zinc-300">
-                <input type="checkbox" checked={legendaryEnabled} onChange={(e) => setLegendaryEnabled(e.target.checked)} className="accent-amber-400" />
-                Retired Legends / Icons ON
-              </label>
+            {/* Player Pool Mode & Custom Builder */}
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-extrabold text-slate-900 dark:text-amber-300">
+                  Player Auction Pool Mode
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setRoundMode(roundMode === 'mixed' ? 'positional_rounds' : 'mixed')}
+                  className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${
+                    roundMode === 'positional_rounds'
+                      ? 'border-sky-400 bg-sky-500/20 text-sky-700 dark:text-sky-200'
+                      : 'border-slate-900/10 bg-white text-slate-600 dark:border-white/10 dark:bg-black/40 dark:text-zinc-300'
+                  }`}
+                >
+                  {roundMode === 'positional_rounds' ? 'Position Rounds: GK→DEF→MID→FWD' : 'Round Order: Mixed'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[11px]">
+                {(['legends_only', 'present_stars', 'mixed_universe', 'classic_random', 'custom'] as PoolMode[]).map((pm) => (
+                  <button
+                    key={pm}
+                    type="button"
+                    onClick={() => setPoolMode(pm)}
+                    className={`rounded-lg border px-2 py-1.5 font-bold transition ${
+                      poolMode === pm
+                        ? 'border-amber-500 bg-amber-400 text-black'
+                        : 'border-slate-900/10 bg-white text-slate-700 dark:border-white/10 dark:bg-black/40 dark:text-zinc-300'
+                    }`}
+                  >
+                    {POOL_MODE_META[pm].label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-zinc-400">{POOL_MODE_META[poolMode].summary}</p>
+
+              {poolMode === 'mixed_universe' && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-semibold text-slate-600 dark:text-zinc-300">Target Blend:</span>
+                  {[50, 30, 70].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setLegendsPct(pct)}
+                      className={`rounded-md border px-2 py-0.5 font-bold ${
+                        legendsPct === pct
+                          ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                          : 'border-slate-900/10 bg-white text-slate-600 dark:border-white/10 dark:bg-black/40 dark:text-zinc-400'
+                      }`}
+                    >
+                      {pct}% Legends / {100 - pct}% Active
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {poolMode === 'custom' && (
+                <div className="space-y-2 rounded-lg border border-slate-900/10 bg-white/80 p-2.5 dark:border-white/10 dark:bg-black/40 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-bold text-slate-600 dark:text-zinc-300 mr-1">Positions:</span>
+                    {(['GK', 'DEF', 'MID', 'FWD'] as Position[]).map((pos) => (
+                      <button
+                        key={pos}
+                        type="button"
+                        onClick={() => toggleItem(customPositions, pos, setCustomPositions)}
+                        className={`rounded px-2 py-0.5 font-bold border ${
+                          customPositions.includes(pos)
+                            ? 'border-emerald-500 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            : 'border-slate-900/10 text-slate-600 dark:border-white/10 dark:text-zinc-400'
+                        }`}
+                      >
+                        {pos}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={customTalentTier}
+                      onChange={(e) => setCustomTalentTier(e.target.value as 'all' | 'young' | 'experienced')}
+                      className="rounded-lg border border-slate-900/10 bg-slate-50 px-2 py-1 text-[11px] dark:border-white/10 dark:bg-black/60 dark:text-white"
+                    >
+                      <option value="all">All Ages &amp; Tiers</option>
+                      <option value="young">Young Talents (≤25 / b.2001+)</option>
+                      <option value="experienced">Experienced Veterans &amp; Legends</option>
+                    </select>
+                    <select
+                      value={customEra}
+                      onChange={(e) => setCustomEra(e.target.value as 'all' | 'classic-icon' | 'modern-legend' | 'active')}
+                      className="rounded-lg border border-slate-900/10 bg-slate-50 px-2 py-1 text-[11px] dark:border-white/10 dark:bg-black/60 dark:text-white"
+                    >
+                      <option value="all">All Eras</option>
+                      <option value="active">Active Era Only</option>
+                      <option value="modern-legend">Modern Legends (2000–2024)</option>
+                      <option value="classic-icon">Classic Football Icons (Pre-2000)</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 dark:text-zinc-300">
+                      <input type="checkbox" checked={activeEnabled} onChange={(e) => setActiveEnabled(e.target.checked)} className="accent-amber-400" />
+                      Active Players
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 dark:text-zinc-300">
+                      <input type="checkbox" checked={legendaryEnabled} onChange={(e) => setLegendaryEnabled(e.target.checked)} className="accent-amber-400" />
+                      Legends
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* Live Pool Preview Summary */}
+              {poolPreview && (
+                <div className="rounded-lg border border-slate-900/10 bg-white/85 p-2.5 text-[11px] dark:border-white/10 dark:bg-black/50 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-emerald-700 dark:text-emerald-300">
+                      {previewLoading ? 'Sampling pool...' : `${poolPreview.eligibleTotal} Eligible · ${poolPreview.selectedCount} Lots Queued`}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-600 dark:text-zinc-400">
+                      GK:{poolPreview.byPosition.GK} DEF:{poolPreview.byPosition.DEF} MID:{poolPreview.byPosition.MID} FWD:{poolPreview.byPosition.FWD}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-600 dark:text-zinc-400">{poolPreview.explanation}</p>
+                  {poolPreview.insufficientTargetNote && (
+                    <p className="text-[10px] text-amber-600 dark:text-amber-300 font-semibold">{poolPreview.insufficientTargetNote}</p>
+                  )}
+                  <div className="flex gap-1.5 overflow-x-auto pb-1">
+                    {poolPreview.previewPlayers.slice(0, 10).map((pl) => (
+                      <span
+                        key={pl.id}
+                        className="shrink-0 rounded-md border border-slate-900/10 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200"
+                      >
+                        {pl.common_name} ({pl.position})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* AI Personalities & Participating Clubs optional filters */}
             <div>
-              <p className="mb-1 text-[11px] text-slate-500 dark:text-zinc-400">AI Personalities Pool (empty = all 7)</p>
+              <p className="mb-1 text-[11px] text-slate-500 dark:text-zinc-400">AI Personalities Pool (empty = all {AI_PERSONALITIES.length})</p>
               <div className="flex flex-wrap gap-1.5">
                 {AI_PERSONALITIES.map((p) => {
                   const active = selectedPersonalities.includes(p.name);
