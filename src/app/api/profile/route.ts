@@ -13,6 +13,7 @@ const ProfileUpdateSchema = z.object({
       art_style: z.enum(['anime', 'realistic']).optional(),
       sound_enabled: z.boolean().optional(),
       sound_volume: z.number().min(0).max(1).optional(),
+      currency: z.enum(['EUR', 'USD', 'INR']).optional(),
     })
     .optional(),
 });
