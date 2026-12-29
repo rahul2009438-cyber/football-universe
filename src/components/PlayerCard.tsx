@@ -60,6 +60,7 @@ export function PlayerCard({
     if (mode === 'anime') {
       return (
         <div className={`relative ${heightClass} w-full overflow-hidden bg-zinc-950`}>
+          {/* Anime Speedlines & Halftone Atmospheric Layer */}
           <div
             className="pointer-events-none absolute inset-0 z-10 opacity-35 mix-blend-screen"
             style={{
@@ -150,6 +151,7 @@ export function PlayerCard({
     >
       <div className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${style.shimmer}`} />
 
+      {/* Top metadata bar — STRICTLY NO OVR RATING */}
       <div className="relative flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <span className={`rounded-md border px-2 py-0.5 text-xs font-extrabold tracking-wide ${posStyle}`}>
@@ -162,10 +164,11 @@ export function PlayerCard({
         </div>
         <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${style.badge}`}>
           {player.is_retired ? <Award className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
-          {player.card_category}
+          {style.rarityLabel}
         </span>
       </div>
 
+      {/* Consistent Portrait Frame — object-[50%_15%] prevents head/face cropping */}
       <div className="relative mx-3.5 mt-3 overflow-hidden rounded-xl border border-white/15 bg-zinc-950">
         {renderArtwork(featured ? 'h-64 sm:h-72' : 'h-52')}
         <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-3 pt-10">
@@ -177,6 +180,7 @@ export function PlayerCard({
         </div>
       </div>
 
+      {/* Club, Role, Traits & Actions */}
       <div className="relative flex flex-1 flex-col justify-between gap-3 p-3.5">
         <div>
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-200">
@@ -186,7 +190,13 @@ export function PlayerCard({
           <p className="mt-1 truncate text-xs font-medium text-amber-200/95">
             {player.attributes.tactical_role ?? `${player.position} Specialist`}
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-zinc-400">
+            <span>{player.card_category} Edition</span>
+            {player.secondary_positions.length > 0 && (
+              <span className="truncate text-sky-300">Alt: {player.secondary_positions.join('/')}</span>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1.5">
             {(player.attributes.playstyle_tags ?? []).slice(0, 3).map((tag) => (
               <span
                 key={tag}
