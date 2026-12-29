@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG, recommendRoomBudget } from '@/lib/constants';
+import { buildAuctionPlayerPool } from '@/lib/pool-engine';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import type { AIPersonality } from '@/types/football';
+import type { AIPersonality, Player, RoomConfig } from '@/types/football';
 
 const CreateRoomSchema = z.object({
   name: z.string().min(3).max(60),
@@ -12,12 +13,13 @@ const CreateRoomSchema = z.object({
   mode: z.enum(['ai', 'friends', 'matchmaking']).default('ai'),
   ai_difficulty: z.enum(['casual', 'standard', 'expert']).default('standard'),
   club_id: z.string().min(1),
+  event_id: z.string().uuid().optional().nullable(),
   config: z
     .object({
       starting_budget: z.number().int().min(150).max(5000).default(DEFAULT_ROOM_CONFIG.starting_budget),
       squad_size: z.number().int().min(11).max(25).default(DEFAULT_ROOM_CONFIG.squad_size),
       starting_bid: z.number().int().min(1).max(50).default(DEFAULT_ROOM_CONFIG.starting_bid),
-      bid_increment: z.number().int().min(1).max(25).default(DEFAULT_ROOM_CONFIG.starting_bid),
+      bid_increment: z.number().int().min(1).max(25).default(DEFAULT_ROOM_CONFIG.bid_increment),
       countdown_seconds: z.number().int().min(10).max(60).default(DEFAULT_ROOM_CONFIG.countdown_seconds),
       min_gk: z.number().int().min(1).max(3).default(1),
       min_def: z.number().int().min(3).max(6).default(4),
@@ -30,6 +32,26 @@ const CreateRoomSchema = z.object({
       player_pool_size: z.number().int().min(15).max(120).default(DEFAULT_ROOM_CONFIG.player_pool_size),
       legendary_enabled: z.boolean().default(true),
       active_enabled: z.boolean().default(true),
+      pool_mode: z.enum(['legends_only', 'present_stars', 'mixed_universe', 'classic_random', 'custom']).optional(),
+      pool_mix: z
+        .object({
+          legends_pct: z.number().int().min(0).max(100),
+          active_pct: z.number().int().min(0).max(100),
+        })
+        .optional(),
+      round_mode: z.enum(['mixed', 'positional_rounds']).optional(),
+      custom_pool: z
+        .object({
+          positions: z.array(z.enum(['GK', 'DEF', 'MID', 'FWD'])).optional(),
+          talent_tier: z.enum(['all', 'young', 'experienced']).optional(),
+          include_legends: z.boolean().optional(),
+          include_active: z.boolean().optional(),
+          nationalities: z.array(z.string()).optional(),
+          league_ids: z.array(z.string()).optional(),
+          club_ids: z.array(z.string()).optional(),
+          era_filter: z.enum(['all', 'classic-icon', 'modern-legend', 'active']).optional(),
+        })
+        .optional(),
       budget_mode: z.enum(['preset', 'custom', 'ai_recommended', 'random']).default('preset'),
       random_budget_min: z.number().int().min(150).max(3000).default(550),
       random_budget_max: z.number().int().min(200).max(4000).default(950),
@@ -112,10 +134,11 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = createAdminClient();
-    const [{ data: profile }, { data: identity }, { data: allClubs }] = await Promise.all([
+    const [{ data: profile }, { data: identity }, { data: allClubs }, { data: allPlayers }] = await Promise.all([
       admin.from('profiles').select('display_name, username').eq('id', user.id).maybeSingle(),
       admin.from('club_identities').select('*').eq('user_id', user.id).maybeSingle(),
       admin.from('clubs').select('*'),
+      admin.from('players').select('*').range(0, 999),
     ]);
 
     const clubsList = allClubs ?? [];
@@ -125,6 +148,16 @@ export async function POST(req: NextRequest) {
     }
 
     const rawCfg = { ...DEFAULT_ROOM_CONFIG, ...(parsed.data.config ?? {}) };
+    if (rawCfg.pool_mode === 'legends_only') {
+      rawCfg.legendary_enabled = true;
+      rawCfg.active_enabled = false;
+    } else if (rawCfg.pool_mode === 'present_stars') {
+      rawCfg.legendary_enabled = false;
+      rawCfg.active_enabled = true;
+    } else if (rawCfg.pool_mode === 'mixed_universe') {
+      rawCfg.legendary_enabled = true;
+      rawCfg.active_enabled = true;
+    }
     if (rawCfg.budget_mode === 'ai_recommended') {
       const rec = recommendRoomBudget({
         squadSize: rawCfg.squad_size,
@@ -133,10 +166,18 @@ export async function POST(req: NextRequest) {
       });
       rawCfg.starting_budget = rec.recommended;
     }
-
     const cfg = rawCfg;
-    const roomCode = generateRoomCode();
-    const visibility = parsed.data.mode === 'friends' ? 'private' : parsed.data.visibility;
+
+    let roomCode = generateRoomCode();
+    for (let retry = 0; retry < 5; retry++) {
+      const { data: clash } = await admin.from('auction_rooms').select('id').eq('room_code', roomCode).maybeSingle();
+      if (!clash) break;
+      roomCode = generateRoomCode();
+    }
+
+    const visibility = parsed.data.mode === 'friends' ? parsed.data.visibility : parsed.data.visibility;
+
+    const initialPool = buildAuctionPlayerPool((allPlayers ?? []) as Player[], cfg as Partial<RoomConfig>);
 
     const { data: room, error: roomErr } = await admin
       .from('auction_rooms')
@@ -150,6 +191,8 @@ export async function POST(req: NextRequest) {
         lot_starting_bid: cfg.starting_bid,
         status: 'lobby',
         config: cfg,
+        player_queue: initialPool.queueIds,
+        event_id: parsed.data.event_id ?? null,
       })
       .select()
       .single();
@@ -168,7 +211,7 @@ export async function POST(req: NextRequest) {
     // Resolve the remaining 9 clubs (respect host's participating_clubs choice if supplied)
     const customClubPool = (cfg.participating_clubs ?? [])
       .map((id) => clubsList.find((c) => c.id === id))
-      .filter((l): c is NonNullable<typeof c> => Boolean(c && c.id !== hostClub.id));
+      .filter((c): c is NonNullable<typeof c> => Boolean(c && c.id !== hostClub.id));
     const fallbackPool = clubsList.filter((c) => c.id !== hostClub.id && !customClubPool.some((x) => x.id === c.id));
     const orderedOthers = [...customClubPool, ...fallbackPool];
 
@@ -225,7 +268,7 @@ export async function POST(req: NextRequest) {
         slot_number: slot,
         is_ai: true,
         user_id: null,
-        manager_name: `AI · ${personalityName.split(' ')[0]} #${slot}` ,
+        manager_name: `AI · ${personalityName.split(' ')[0]} #${slot}`,
         ai_personality: personalityName,
         club_id: aiClub.id,
         club_name: aiClub.name,

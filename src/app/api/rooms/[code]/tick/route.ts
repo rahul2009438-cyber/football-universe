@@ -15,7 +15,17 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
 
     const room = roomData as AuctionRoom;
     if (room.status !== 'live') {
-      return NextResponse.json({ ok: true, status: room.status, action: 'noop' });
+      return NextResponse.json({
+        ok: true,
+        status: room.status,
+        action: room.status === 'paused' ? 'paused' : 'noop',
+        state: {
+          status: room.status,
+          current_player_id: room.current_player_id,
+          current_bid: room.current_bid,
+          highest_bidder_slot_id: room.highest_bidder_slot_id,
+        },
+      });
     }
 
     const nowMs = Date.now();
@@ -33,6 +43,28 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
 
       // Reset auto_bid_max on all participants when moving to next lot
       await admin.from('room_participants').update({ auto_bid_max: null }).eq('room_id', room.id);
+
+      // Post social purchase announcement for human winners
+      if (settleRes?.outcome === 'sold' && settleRes?.winner_participant_id && settleRes?.player_id) {
+        const [{ data: winnerPart }, { data: soldPlayer }] = await Promise.all([
+          admin
+            .from('room_participants')
+            .select('user_id, is_ai, club_id, club_name, manager_name')
+            .eq('id', settleRes.winner_participant_id)
+            .maybeSingle(),
+          admin.from('players').select('common_name').eq('id', settleRes.player_id).maybeSingle(),
+        ]);
+        if (winnerPart && !winnerPart.is_ai && winnerPart.user_id && soldPlayer) {
+          await admin.from('community_feed').insert({
+            user_id: winnerPart.user_id,
+            event_type: 'purchase',
+            club_name: winnerPart.club_name,
+            title: `Signed ${soldPlayer.common_name}`,
+            detail: `${winnerPart.club_name} (${winnerPart.manager_name}) secured ${soldPlayer.common_name} in Room ${room.room_code} for €${settleRes.price}M.`,
+            metadata: { room_code: room.room_code, player_id: settleRes.player_id, price: settleRes.price },
+          });
+        }
+      }
 
       // Compute final rankings & awards if auction completed
       if (settleRes?.status === 'completed') {

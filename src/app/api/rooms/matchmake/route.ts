@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG } from '@/lib/constants';
+import { buildAuctionPlayerPool } from '@/lib/pool-engine';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import type { Player, PoolMode, PoolRoundMode } from '@/types/football';
 
 function genCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -25,11 +27,25 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const preferredClubId = typeof body.club_id === 'string' ? body.club_id : undefined;
+    const requestedPoolMode: PoolMode =
+      body.pool_mode === 'legends_only' ||
+      body.pool_mode === 'present_stars' ||
+      body.pool_mode === 'mixed_universe' ||
+      body.pool_mode === 'classic_random'
+        ? body.pool_mode
+        : 'classic_random';
+    const requestedRoundMode: PoolRoundMode = body.round_mode === 'positional_rounds' ? 'positional_rounds' : 'mixed';
+    const legendsPct =
+      body.pool_mix && typeof body.pool_mix.legends_pct === 'number'
+        ? Math.max(0, Math.min(100, Math.round(body.pool_mix.legends_pct)))
+        : 50;
+    const requestedMix = { legends_pct: legendsPct, active_pct: 100 - legendsPct };
 
     const admin = createAdminClient();
-    const [{ data: profile }, { data: clubs }] = await Promise.all([
+    const [{ data: profile }, { data: clubs }, { data: allPlayers }] = await Promise.all([
       admin.from('profiles').select('display_name, username').eq('id', user.id).maybeSingle(),
       admin.from('clubs').select('*'),
+      admin.from('players').select('*').range(0, 999),
     ]);
 
     const managerName = profile?.display_name ?? profile?.username ?? user.email?.split('@')[0] ?? 'Online Manager';
@@ -62,17 +78,23 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Find an open public matchmaking lobby with at least 1 AI slot available
+    // 2. Find an open public matchmaking lobby with matching pool mode and >=1 AI slot
     const { data: openLobbies } = await admin
       .from('auction_rooms')
-      .select('id, room_code, name')
+      .select('id, room_code, name, config')
       .eq('mode', 'matchmaking')
       .eq('visibility', 'public')
       .eq('status', 'lobby')
       .order('created_at', { ascending: false })
-      .limit(10);
+      .limit(15);
 
-    for (const lobby of openLobbies ?? []) {
+    const matchingLobbies = (openLobbies ?? []).filter((l) => {
+      if (!body.pool_mode) return true;
+      const lobbyMode = (l.config as Record<string, unknown> | null)?.pool_mode ?? 'classic_random';
+      return lobbyMode === requestedPoolMode;
+    });
+
+    for (const lobby of matchingLobbies) {
       const { data: parts } = await admin
         .from('room_participants')
         .select('*')
@@ -133,7 +155,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Clubs dataset not seeded yet' }, { status: 500 });
     }
 
-    const cfg = { ...DEFAULT_ROOM_CONFIG, budget_mode: 'preset' as const };
+    const cfg = {
+      ...DEFAULT_ROOM_CONFIG,
+      budget_mode: 'preset' as const,
+      pool_mode: requestedPoolMode,
+      pool_mix: requestedMix,
+      round_mode: requestedRoundMode,
+      legendary_enabled: requestedPoolMode !== 'present_stars',
+      active_enabled: requestedPoolMode !== 'legends_only',
+    };
+    const poolRes = buildAuctionPlayerPool((allPlayers ?? []) as Player[], cfg);
     const code = genCode();
     const { data: newRoom, error: roomErr } = await admin
       .from('auction_rooms')
@@ -147,6 +178,7 @@ export async function POST(req: NextRequest) {
         ai_difficulty: 'standard',
         lot_starting_bid: cfg.starting_bid,
         config: cfg,
+        player_queue: poolRes.queueIds,
       })
       .select()
       .single();
@@ -197,14 +229,14 @@ export async function POST(req: NextRequest) {
       room_id: newRoom.id,
       sender_name: 'Matchmaker',
       message_type: 'system',
-      content: `Online matchmaking room ${code} created by ${managerName}. Open for other online players can match in automatically.`,
+      content: `Online matchmaking room ${code} created by ${managerName}. Open for other online managers or start anytime with AI Strategists!`,
     });
 
     return NextResponse.json({
       ok: true,
       status: 'created',
       room_code: code,
-      message: `Created new public matchmaking arena ${code}. Other online players can match in automatically.` ,
+      message: `Created new public matchmaking arena ${code}. Other online players can match in automatically.`,
     });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Matchmaking failed' }, { status: 500 });
