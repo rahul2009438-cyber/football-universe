@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Award, Trophy } from 'lucide-react';
 import { ClubCrest } from '@/components/ClubCrest';
+import { useThemeArt } from '@/components/ThemeArtProvider';
 import type { Club, RankingEntry, RoomParticipant } from '@/types/football';
 
 function RankingsContent() {
+  const { formatPrice } = useThemeArt();
   const searchParams = useSearchParams();
   const initialRoom = searchParams.get('room') ?? '';
 
@@ -112,8 +114,8 @@ function RankingsContent() {
                         {p?.club_name ?? 'Club'}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        {p?.is_ai ? `AI (${p.ai_personality})` : p?.manager_name} · {r.metrics.squad_count} players · Spent €
-                        {r.metrics.total_spent}M
+                        {p?.is_ai ? `AI (${p.ai_personality})` : p?.manager_name} · {r.metrics.squad_count} players · Spent{' '}
+                        {formatPrice(r.metrics.total_spent, { includeBaseWhenConverted: true })}
                       </p>
                     </div>
                   </div>

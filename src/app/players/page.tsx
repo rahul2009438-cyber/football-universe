@@ -8,8 +8,16 @@ import type { League, Player, WatchlistItem } from '@/types/football';
 
 const CATEGORIES = ['ALL', 'Gold Elite', 'Legendary', 'Icon', 'Blue All-Star', 'Special Edition', 'Common'];
 
+function valueVerdict(baseVal: number, pos: string): { label: string; cls: string } {
+  const adj = pos === 'GK' ? baseVal * 1.15 : baseVal;
+  if (adj <= 20) return { label: 'Budget Friendly', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35' };
+  if (adj <= 45) return { label: 'Fairly Priced', cls: 'bg-sky-500/20 text-sky-300 border-sky-400/35' };
+  if (adj <= 72) return { label: 'Potentially Good Value', cls: 'bg-amber-500/20 text-amber-300 border-amber-400/35' };
+  return { label: 'Expensive', cls: 'bg-rose-500/20 text-rose-300 border-rose-400/35' };
+}
+
 export default function PlayersPage() {
-  const { artStyle, setArtStyle } = useThemeArt();
+  const { artStyle, setArtStyle, formatPrice } = useThemeArt();
   const [players, setPlayers] = useState<Player[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -25,6 +33,8 @@ export default function PlayersPage() {
   const [category, setCategory] = useState('ALL');
   const [era, setEra] = useState('all');
   const [sort, setSort] = useState('base_auction_value');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [poolView, setPoolView] = useState<'all' | 'upcoming' | 'current'>('all');
 
   const [showImport, setShowImport] = useState(false);
   const [importJson, setImportJson] = useState('');
@@ -46,7 +56,7 @@ export default function PlayersPage() {
         category,
         era,
         sort,
-        order: sort === 'common_name' ? 'asc' : 'desc',
+        order: sortOrder,
         page: String(page),
         limit: '20',
       });
@@ -58,7 +68,7 @@ export default function PlayersPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, position, league, category, era, sort, page]);
+  }, [q, position, league, category, era, sort, sortOrder, page]);
 
   useEffect(() => {
     loadPlayers();
@@ -83,7 +93,7 @@ export default function PlayersPage() {
   }, []);
 
   async function toggleCollect(playerId: string) {
-    const res = await fetch(`/api/collection', {
+    const res = await fetch('/api/collection', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ player_id: playerId }),
@@ -285,7 +295,8 @@ export default function PlayersPage() {
       {showImport && (
         <form
           onSubmit={handleImport}
-          className="space-y-3 rounded-2xl border border-sky-500/30 bg-white/95 p-4 dark:bg-[#0d131f]">
+          className="space-y-3 rounded-2xl border border-sky-500/30 bg-white/95 p-4 dark:bg-[#0d131f]"
+        >
           <div className="flex items-center justify-between">
             <p className="text-sm font-bold text-slate-900 dark:text-white">Authorized JSON Dataset Importer (Duplicate-Safe)</p>
             <button type="button" onClick={() => setShowImport(false)} className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white">
@@ -381,14 +392,14 @@ export default function PlayersPage() {
           ))}
         </select>
 
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
           <select
             value={era}
             onChange={(e) => {
               setPage(1);
               setEra(e.target.value);
             }}
-            className="w-full rounded-xl border border-slate-900/15 bg-slate-50 px-2.5 py-2.5 text-xs text-slate-900 outline-none dark:border-white/10 dark:bg-black/60 dark:text-zinc-200"
+            className="w-full rounded-xl border border-slate-900/15 bg-slate-50 px-2 py-2.5 text-xs text-slate-900 outline-none dark:border-white/10 dark:bg-black/60 dark:text-zinc-200"
           >
             <option value="all">Active + Legends</option>
             <option value="active">Active Pros</option>
@@ -396,14 +407,57 @@ export default function PlayersPage() {
           </select>
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            className="w-full rounded-xl border border-slate-900/15 bg-slate-50 px-2.5 py-2.5 text-xs text-slate-900 outline-none dark:border-white/10 dark:bg-black/60 dark:text-zinc-200"
+            onChange={(e) => {
+              setSort(e.target.value);
+              setSortOrder(e.target.value === 'common_name' || e.target.value === 'nationality' ? 'asc' : 'desc');
+            }}
+            className="w-full rounded-xl border border-slate-900/15 bg-slate-50 px-2 py-2.5 text-xs text-slate-900 outline-none dark:border-white/10 dark:bg-black/60 dark:text-zinc-200"
           >
-            <option value="base_auction_value">Sort: Valuation</option>
-            <option value="common_name">Sort: Name</option>
-            <option value="nationality">Sort: Nation</option>
+            <option value="base_auction_value">Valuation</option>
+            <option value="common_name">Name</option>
+            <option value="nationality">Nation</option>
+            <option value="birth_year">Birth Year</option>
           </select>
+          <button
+            type="button"
+            onClick={() => setSortOrder((o) => (o === 'desc' ? 'asc' : 'desc'))}
+            className="shrink-0 rounded-xl border border-slate-900/15 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-700 dark:border-white/10 dark:bg-black/60 dark:text-zinc-200"
+            title="Toggle sort direction"
+          >
+            {sortOrder === 'desc' ? '↓' : '↑'}
+          </button>
         </div>
+      </div>
+
+      {/* Auction Pool & Value Intelligence Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/90 px-4 py-2.5 text-xs dark:border-white/10 dark:bg-[#0d111a]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'all', label: `All Verified Players (${total})` },
+            { id: 'current', label: 'Current Auction Pool Ready' },
+            { id: 'upcoming', label: 'Upcoming / Scheduled Rotation Pool' },
+          ].map((pv) => (
+            <button
+              key={pv.id}
+              type="button"
+              onClick={() => {
+                setPoolView(pv.id as typeof poolView);
+                if (pv.id === 'upcoming') setEra('retired');
+                else if (pv.id === 'current') setEra('active');
+                else setEra('all');
+                setPage(1);
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                poolView === pv.id ? 'bg-amber-400 text-black' : 'text-slate-600 dark:text-zinc-400'
+              }`}
+            >
+              {pv.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+          Availability varies by host room filters; unscheduled players are not guaranteed per lot.
+        </span>
       </div>
 
       {/* Grid */}
@@ -424,42 +478,54 @@ export default function PlayersPage() {
           {players.map((p) => {
             const isSaved = savedIds.has(p.id);
             const watchItem = watchlistMap.get(p.id);
+            const verdict = valueVerdict(p.base_auction_value, p.position);
             return (
-              <PlayerCard
-                key={p.id}
-                player={p}
-                actionSlot={
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        watchItem
-                          ? removeWatchlist(p.id)
-                          : (setWatchTarget(p), setWatchMaxBid(String(Math.max(15, p.base_auction_value))))
-                      }
-                      title={watchItem ? `In Watchlist (Max €${watchItem.max_personal_bid ?? '?'}M) — click to remove` : 'Add to Private Watchlist'}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
-                        watchItem
-                          ? 'border-amber-400/60 bg-amber-400/25 text-amber-200'
-                          : 'border-white/15 bg-white/10 text-zinc-200 hover:bg-white/20'
-                      }`}
-                    >
-                      {watchItem ? <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" /> : <Eye className="h-3.5 w-3.5" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleCollect(p.id)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
-                        isSaved
-                          ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
-                          : 'border-white/15 bg-white/10 text-zinc-200 hover:bg-white/20'
-                      }`}
-                    >
-                      {isSaved ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                }
-              />
+              <div key={p.id} className="flex flex-col gap-1.5">
+                <PlayerCard
+                  player={p}
+                  actionSlot={
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          watchItem
+                            ? removeWatchlist(p.id)
+                            : (setWatchTarget(p), setWatchMaxBid(String(Math.max(15, p.base_auction_value))))
+                        }
+                        title={
+                          watchItem
+                            ? `In Watchlist (Max ${watchItem.max_personal_bid ? formatPrice(watchItem.max_personal_bid) : 'Unset'}) — click to remove`
+                            : 'Add to Private Watchlist'
+                        }
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
+                          watchItem
+                            ? 'border-amber-400/60 bg-amber-400/25 text-amber-200'
+                            : 'border-white/15 bg-white/10 text-zinc-200 hover:bg-white/20'
+                        }`}
+                      >
+                        {watchItem ? <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleCollect(p.id)}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
+                          isSaved
+                            ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/15 bg-white/10 text-zinc-200 hover:bg-white/20'
+                        }`}
+                      >
+                        {isSaved ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  }
+                />
+                <div className="flex items-center justify-between px-1 text-[10px]">
+                  <span className={`rounded-full border px-2 py-0.5 font-bold ${verdict.cls}`}>{verdict.label}</span>
+                  <span className="text-slate-500 dark:text-zinc-400">
+                    {p.is_retired ? 'Legend Pool' : 'Active Pool'}
+                  </span>
+                </div>
+              </div>
             );
           })}
         </div>
