@@ -58,7 +58,7 @@ export default async function HomePage() {
           <div className="space-y-5 lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Football Universe 2.0 · Zero Player OVR
+              Football Universe 3.0 · Zero Player OVR
             </div>
             <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
               Command Your Club.{' '}
@@ -89,11 +89,11 @@ export default async function HomePage() {
                 Explore {playerCount ?? 0}+ Player Cards
               </Link>
               <Link
-                href="/club"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/35 px-4 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/10"
+                href="/vault"
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm font-bold text-emerald-200 transition hover:bg-emerald-500/25"
               >
-                <Shield className="h-4 w-4 text-sky-300" />
-                Club Logos &amp; Kits
+                <Shield className="h-4 w-4 text-emerald-300" />
+                Club Vaults &amp; Kits
               </Link>
             </div>
           </div>
