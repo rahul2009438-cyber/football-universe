@@ -1,6 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  FALLBACK_EXCHANGE_RATES,
+  formatExactCurrency,
+  formatMoney,
+  type CurrencyCode,
+  type ExchangeRatesSnapshot,
+} from '@/lib/currency';
+import { createClient } from '@/lib/supabase/client';
 import type { ArtStyle, ThemeMode } from '@/types/football';
 
 interface ThemeArtContextValue {
@@ -14,6 +22,11 @@ interface ThemeArtContextValue {
   setSoundEnabled: (v: boolean) => void;
   soundVolume: number;
   setSoundVolume: (v: number) => void;
+  currency: CurrencyCode;
+  setCurrency: (c: CurrencyCode) => void;
+  fxSnapshot: ExchangeRatesSnapshot;
+  formatPrice: (eurMillions: number | null | undefined, opts?: { includeBaseWhenConverted?: boolean }) => string;
+  formatExact: (eurMillions: number | null | undefined) => string;
 }
 
 const ThemeArtContext = createContext<ThemeArtContextValue>({
@@ -27,6 +40,11 @@ const ThemeArtContext = createContext<ThemeArtContextValue>({
   setSoundEnabled: () => {},
   soundVolume: 0.5,
   setSoundVolume: () => {},
+  currency: 'EUR',
+  setCurrency: () => {},
+  fxSnapshot: FALLBACK_EXCHANGE_RATES,
+  formatPrice: (v) => formatMoney(v, 'EUR', FALLBACK_EXCHANGE_RATES.rates),
+  formatExact: (v) => formatExactCurrency(v, 'EUR', FALLBACK_EXCHANGE_RATES.rates),
 });
 
 export function ThemeArtProvider({ children }: { children: React.ReactNode }) {
@@ -34,6 +52,8 @@ export function ThemeArtProvider({ children }: { children: React.ReactNode }) {
   const [artStyle, setArtStyleState] = useState<ArtStyle>('anime');
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
   const [soundVolume, setSoundVolumeState] = useState<number>(0.5);
+  const [currency, setCurrencyState] = useState<CurrencyCode>('EUR');
+  const [fxSnapshot, setFxSnapshot] = useState<ExchangeRatesSnapshot>(FALLBACK_EXCHANGE_RATES);
 
   useEffect(() => {
     try {
@@ -41,6 +61,7 @@ export function ThemeArtProvider({ children }: { children: React.ReactNode }) {
       const savedArt = localStorage.getItem('fu_art_style') as ArtStyle | null;
       const savedSound = localStorage.getItem('fu_sound_enabled');
       const savedVol = localStorage.getItem('fu_sound_volume');
+      const savedCurrency = localStorage.getItem('fu_currency') as CurrencyCode | null;
 
       const nextTheme = savedTheme === 'light' ? 'light' : 'dark';
       setThemeState(nextTheme);
@@ -53,9 +74,37 @@ export function ThemeArtProvider({ children }: { children: React.ReactNode }) {
         const v = Number(savedVol);
         if (!Number.isNaN(v)) setSoundVolumeState(Math.max(0, Math.min(1, v)));
       }
+      if (savedCurrency === 'EUR' || savedCurrency === 'USD' || savedCurrency === 'INR') {
+        setCurrencyState(savedCurrency);
+      }
     } catch {
-      // Ignore storage errors in restricted environments
     }
+
+    fetch('/api/fx')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((snap: ExchangeRatesSnapshot | null) => {
+        if (snap?.rates?.USD && snap?.rates?.INR) setFxSnapshot(snap);
+      })
+      .catch(() => {});
+
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        fetch('/api/profile')
+          .then((r) => r.json())
+          .then((p) => {
+            const prefCur = p?.profile?.preferences?.currency;
+            const localCur = localStorage.getItem('fu_currency');
+            if (!localCur && (prefCur === 'EUR' || prefCur === 'USD' || prefCur === 'INR')) {
+              setCurrencyState(prefCur);
+              try {
+                localStorage.setItem('fu_currency', prefCur);
+              } catch {}
+            }
+          })
+          .catch(() => {});
+      }
+    });
   }, []);
 
   function setTheme(t: ThemeMode) {
@@ -89,6 +138,29 @@ export function ThemeArtProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }
 
+  const setCurrency = useCallback((c: CurrencyCode) => {
+    setCurrencyState(c);
+    try {
+      localStorage.setItem('fu_currency', c);
+    } catch {}
+    fetch('/api/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferences: { currency: c } }),
+    }).catch(() => {});
+  }, []);
+
+  const formatPrice = useCallback(
+    (eurMillions: number | null | undefined, opts?: { includeBaseWhenConverted?: boolean }) =>
+      formatMoney(eurMillions, currency, fxSnapshot.rates, opts),
+    [currency, fxSnapshot.rates],
+  );
+
+  const formatExact = useCallback(
+    (eurMillions: number | null | undefined) => formatExactCurrency(eurMillions, currency, fxSnapshot.rates),
+    [currency, fxSnapshot.rates],
+  );
+
   return (
     <ThemeArtContext.Provider
       value={{
@@ -102,6 +174,11 @@ export function ThemeArtProvider({ children }: { children: React.ReactNode }) {
         setSoundEnabled,
         soundVolume,
         setSoundVolume,
+        currency,
+        setCurrency,
+        fxSnapshot,
+        formatPrice,
+        formatExact,
       }}
     >
       {children}

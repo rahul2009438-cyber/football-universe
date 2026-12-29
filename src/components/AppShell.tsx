@@ -15,37 +15,56 @@ import {
   Menu,
   Moon,
   Palette,
+  Search,
   Settings,
   Shield,
   Sun,
   Trophy,
   User,
   Users,
+  Vault,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import { ClubCrest } from '@/components/ClubCrest';
 import { useThemeArt } from '@/components/ThemeArtProvider';
+import { CURRENCY_META, type CurrencyCode } from '@/lib/currency';
+import { createClient } from '@/lib/supabase/client';
+import type { Club } from '@/types/football';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/club', label: 'My Club', icon: Shield },
-  { href: '/players', label: 'Player Collection', icon: Users },
-  { href: '/auction', label: 'Live Auction', icon: Gavel },
-  { href: '/squad', label: 'Squad Builder', icon: LayoutGrid },
+  { href: '/vault', label: 'Club Vault', icon: Vault },
+  { href: '/players', label: 'Players', icon: Users },
+  { href: '/auction', label: 'Auction', icon: Gavel },
+  { href: '/squad', label: 'Squad', icon: LayoutGrid },
   { href: '/ai-manager', label: 'AI Manager', icon: BrainCircuit },
   { href: '/rankings', label: 'Rankings', icon: Trophy },
   { href: '/profile', label: 'Profile', icon: User },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
+interface SearchResultsPayload {
+  players: { id: string; common_name: string; position: string; club_name: string; nationality: string; base_auction_value: number }[];
+  clubs: (Club & { id: string })[];
+  managers: { id: string; username: string; display_name: string }[];
+  rooms: { id: string; room_code: string; name: string; status: string; mode: string }[];
+  squads: { id: string; name: string; formation: string; user_id: string | null }[];
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, toggleTheme, artStyle, toggleArtStyle, soundEnabled, setSoundEnabled } = useThemeArt();
+  const { theme, toggleTheme, artStyle, toggleArtStyle, soundEnabled, setSoundEnabled, currency, setCurrency, formatPrice } =
+    useThemeArt();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchRes, setSearchRes] = useState<SearchResultsPayload | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -60,6 +79,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!searchOpen || searchQ.trim().length < 2) {
+      setSearchRes(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(searchQ.trim())}`);
+        if (res.ok) setSearchRes(await res.json());
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [searchOpen, searchQ]);
+
   async function handleSignOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
@@ -68,7 +117,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen overflow-x-clip fu-stadium-bg transition-colors duration-200">
-      {/* Global SVG Filters for Anime Illustration Card Engine */}
       <svg width="0" height="0" className="pointer-events-none fixed opacity-0" aria-hidden="true">
         <defs>
           <filter id="fu-anime-cel" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
@@ -84,7 +132,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </defs>
       </svg>
 
-      {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-900/10 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-[#07090d]/90">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
@@ -104,17 +151,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="block truncate text-xs font-black tracking-wide text-slate-900 sm:text-base sm:tracking-wider dark:text-white">
                   FOOTBALL <span className="text-amber-600 dark:text-amber-400">UNIVERSE</span>
                   <span className="ml-1 hidden rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black text-amber-700 sm:inline-block dark:text-amber-300">
-                    2.0
+                    3.0
                   </span>
                 </span>
-                <span className="hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 sm:block dark:text-zinc-400">
-                  Club Auction · Anime Cards · AI Tactics
+                <span className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 sm:block dark:text-zinc-400">
+                  Club Vault · Live Auctions · Custom Kits
                 </span>
               </div>
             </Link>
           </div>
 
-          {/* Desktop 9-item navigation */}
           <nav className="hidden items-center gap-0.5 xl:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -123,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
                     active
                       ? 'border border-amber-500/40 bg-amber-500/15 text-amber-700 shadow-sm dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300'
                       : 'text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white'
@@ -136,8 +182,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          {/* Controls: Art Mode, Sound, Theme, Auth */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              title="Global Search (Ctrl+K)"
+              aria-label="Global Search"
+              className="rounded-lg border border-slate-900/10 bg-slate-900/5 p-1.5 text-slate-700 transition hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+            >
+              <Search className="h-4 w-4 text-sky-600 dark:text-sky-300" />
+            </button>
+
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+              aria-label="Display Currency"
+              title="Select Display Currency (USD / INR / EUR)"
+              className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-1.5 text-[11px] font-extrabold text-emerald-800 outline-none dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+            >
+              {(['EUR', 'USD', 'INR'] as CurrencyCode[]).map((c) => (
+                <option key={c} value={c} className="bg-white text-slate-900 dark:bg-zinc-900 dark:text-white">
+                  {CURRENCY_META[c].symbol} {c}
+                </option>
+              ))}
+            </select>
+
             <button
               type="button"
               onClick={toggleArtStyle}
@@ -149,14 +218,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ) : (
                 <Camera className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
               )}
-              <span className="hidden md:inline">{artStyle === 'anime' ? 'Anime' : 'Realistic'}</span>
+              <span className="hidden 2xl:inline">{artStyle === 'anime' ? 'Anime' : 'Realistic'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSoundEnabled(!soundEnabled)}
               title={soundEnabled ? 'Auction Sounds ON' : 'Auction Sounds OFF'}
-              className="rounded-lg border border-slate-900/10 bg-slate-900/5 p-1.5 text-slate-700 transition hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+              className="hidden rounded-lg border border-slate-900/10 bg-slate-900/5 p-1.5 text-slate-700 transition hover:bg-slate-900/10 sm:inline-flex dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
               aria-label="Toggle Sound"
             >
               {soundEnabled ? <Volume2 className="h-4 w-4 text-emerald-600 dark:text-emerald-300" /> : <VolumeX className="h-4 w-4 text-slate-400" />}
@@ -176,15 +245,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center gap-1.5">
                 <Link
                   href="/profile"
-                  className="hidden items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 sm:flex dark:text-emerald-300"
+                  className="hidden items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-xs font-semibold text-emerald-700 sm:flex dark:text-emerald-300"
                 >
                   <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span className="max-w-[105px] truncate">{userEmail.split('@')[0]}</span>
+                  <span className="max-w-[90px] truncate">{userEmail.split('@')[0]}</span>
                 </Link>
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-900/10 bg-slate-900/5 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-900/10 sm:px-2.5 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-900/10 bg-slate-900/5 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Sign Out</span>
@@ -202,7 +271,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Tablet secondary nav */}
         <div className="hidden border-t border-slate-900/10 bg-slate-100/70 px-4 py-1.5 lg:flex xl:hidden dark:border-white/5 dark:bg-black/30">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-1">
             {NAV_ITEMS.map((item) => {
@@ -226,7 +294,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="border-t border-slate-900/10 bg-white px-4 py-3 lg:hidden dark:border-white/10 dark:bg-[#0b0f17]">
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -253,6 +320,139 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </header>
+
+      {searchOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16 backdrop-blur-sm">
+          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-amber-500/35 bg-white shadow-2xl dark:bg-[#0c111b]">
+            <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3 dark:border-white/10">
+              <Search className="h-4 w-4 text-amber-500" />
+              <input
+                autoFocus
+                type="text"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Search players, clubs, managers, auction rooms, or squads..."
+                className="flex-1 bg-transparent text-sm text-slate-900 outline-none dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 dark:border-white/10 dark:text-zinc-400"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-[65vh] space-y-4 overflow-y-auto p-4 text-xs">
+              {searchLoading && <p className="text-center text-slate-500 dark:text-zinc-400">Searching Football Universe...</p>}
+              {!searchLoading && searchQ.trim().length < 2 && (
+                <p className="text-center text-slate-500 dark:text-zinc-400">Type at least 2 characters (e.g. Messi, Real Madrid, Mohun Bagan, RKHAQA)...</p>
+              )}
+              {searchRes && (
+                <>
+                  {searchRes.players.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-300">Players</p>
+                      <div className="grid gap-1.5 sm:grid-cols-2">
+                        {searchRes.players.map((p) => (
+                          <Link
+                            key={p.id}
+                            href={`/players/${p.id}`}
+                            onClick={() => setSearchOpen(false)}
+                            className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-2 hover:border-amber-400 dark:border-white/10 dark:bg-black/40"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-bold text-slate-900 dark:text-white">{p.common_name}</p>
+                              <p className="truncate text-[10px] text-slate-500 dark:text-zinc-400">
+                                {p.position} · {p.club_name} · {p.nationality}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-mono font-bold text-amber-600 dark:text-amber-300">
+                              {formatPrice(p.base_auction_value)}
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {searchRes.clubs.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-300">Clubs</p>
+                      <div className="grid gap-1.5 sm:grid-cols-2">
+                        {searchRes.clubs.map((c) => (
+                          <Link
+                            key={c.id}
+                            href={`/club?club=${c.id}`}
+                            onClick={() => setSearchOpen(false)}
+                            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 hover:border-sky-400 dark:border-white/10 dark:bg-black/40"
+                          >
+                            <ClubCrest club={c} size="xs" />
+                            <div className="min-w-0">
+                              <p className="truncate font-bold text-slate-900 dark:text-white">{c.name}</p>
+                              <p className="truncate text-[10px] text-slate-500 dark:text-zinc-400">{c.country}</p>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {searchRes.rooms.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">Auction Rooms</p>
+                      <div className="grid gap-1.5 sm:grid-cols-2">
+                        {searchRes.rooms.map((r) => (
+                          <Link
+                            key={r.id}
+                            href={`/auction/${r.room_code}`}
+                            onClick={() => setSearchOpen(false)}
+                            className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-2 hover:border-emerald-400 dark:border-white/10 dark:bg-black/40"
+                          >
+                            <span className="truncate font-bold text-slate-900 dark:text-white">{r.name}</span>
+                            <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-300">{r.room_code}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {searchRes.managers.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-purple-600 dark:text-purple-300">Managers</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {searchRes.managers.map((m) => (
+                          <Link
+                            key={m.id}
+                            href={`/club/share/${m.id}`}
+                            onClick={() => setSearchOpen(false)}
+                            className="rounded-lg border border-purple-400/30 bg-purple-500/10 px-2.5 py-1.5 font-bold text-purple-800 dark:text-purple-200"
+                          >
+                            {m.display_name} (@{m.username})
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {searchRes.squads.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-300">Saved Squads</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {searchRes.squads.map((s) => (
+                          <Link
+                            key={s.id}
+                            href={s.user_id ? `/club/share/${s.user_id}` : '/squad'}
+                            onClick={() => setSearchOpen(false)}
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold text-slate-800 dark:border-white/10 dark:bg-black/40 dark:text-zinc-200"
+                          >
+                            {s.name} ({s.formation})
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:py-8">{children}</main>
     </div>

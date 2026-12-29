@@ -27,7 +27,7 @@ export function PlayerCard({
   actionSlot,
 }: PlayerCardProps) {
   const [imgError, setImgError] = useState(false);
-  const { artStyle: globalArtStyle } = useThemeArt();
+  const { artStyle: globalArtStyle, formatPrice, currency } = useThemeArt();
   const mode = artStyleOverride ?? globalArtStyle;
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export function PlayerCard({
     if (!player.portrait_url || imgError) {
       return (
         <div
-          className={`rerative flex ${heightClass} w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-zinc-900 via-zinc-950 to-black text-zinc-300`}
+          className={`relative flex ${heightClass} w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-zinc-900 via-zinc-950 to-black text-zinc-300`}
         >
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(212,175,55,0.22),transparent_65%)]" />
           <Shield className="mb-1.5 h-10 w-10 text-amber-400/75" />
@@ -60,7 +60,6 @@ export function PlayerCard({
     if (mode === 'anime') {
       return (
         <div className={`relative ${heightClass} w-full overflow-hidden bg-zinc-950`}>
-          {/* Anime Speedlines & Halftone Atmospheric Layer */}
           <div
             className="pointer-events-none absolute inset-0 z-10 opacity-35 mix-blend-screen"
             style={{
@@ -72,6 +71,7 @@ export function PlayerCard({
             src={player.portrait_url}
             alt={`${player.common_name} anime football illustration`}
             loading="lazy"
+            referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             style={{
               filter: 'url(#fu-anime-cel) contrast(1.16) saturate(1.22) brightness(1.04)',
@@ -92,6 +92,7 @@ export function PlayerCard({
           src={player.portrait_url}
           alt={player.common_name}
           loading="lazy"
+          referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           className="h-full w-full object-cover object-[50%_15%] transition-transform duration-500 group-hover:scale-105"
         />
@@ -135,7 +136,7 @@ export function PlayerCard({
             </div>
             <p className="mt-0.5 truncate text-sm font-bold text-white">{player.common_name}</p>
             <p className="truncate text-[11px] text-zinc-300">
-              {player.club_name} {pricePaid !== undefined ? `· €${pricePaid}M` : `· Base €${player.base_auction_value}M`}
+              {player.club_name} · {formatPrice(pricePaid !== undefined ? pricePaid : player.base_auction_value)}
             </p>
           </div>
         </div>
@@ -149,7 +150,6 @@ export function PlayerCard({
     >
       <div className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${style.shimmer}`} />
 
-      {/* Top metadata bar — STRICTLY NO OVR RATING */}
       <div className="relative flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <span className={`rounded-md border px-2 py-0.5 text-xs font-extrabold tracking-wide ${posStyle}`}>
@@ -166,7 +166,6 @@ export function PlayerCard({
         </span>
       </div>
 
-      {/* Consistent Portrait Frame — object-[50%_15%] prevents head/face cropping */}
       <div className="relative mx-3.5 mt-3 overflow-hidden rounded-xl border border-white/15 bg-zinc-950">
         {renderArtwork(featured ? 'h-64 sm:h-72' : 'h-52')}
         <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-3 pt-10">
@@ -178,7 +177,6 @@ export function PlayerCard({
         </div>
       </div>
 
-      {/* Club, Role, Traits & Actions */}
       <div className="relative flex flex-1 flex-col justify-between gap-3 p-3.5">
         <div>
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-200">
@@ -206,7 +204,9 @@ export function PlayerCard({
               {pricePaid !== undefined ? 'Winning Bid' : 'Market Base'}
             </p>
             <p className="text-sm font-extrabold text-amber-300">
-              €{pricePaid !== undefined ? pricePaid : player.base_auction_value}M
+              {formatPrice(pricePaid !== undefined ? pricePaid : player.base_auction_value, {
+                includeBaseWhenConverted: currency !== 'EUR',
+              })}
             </p>
           </div>
           <div className="flex items-center gap-1.5">

@@ -1,12 +1,25 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Moon, Palette, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Banknote, Moon, Palette, RefreshCw, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useThemeArt } from '@/components/ThemeArtProvider';
+import { CURRENCY_META, type CurrencyCode } from '@/lib/currency';
 
 export function SettingsClient() {
-  const { theme, setTheme, artStyle, setArtStyle, soundEnabled, setSoundEnabled, soundVolume, setSoundVolume } =
-    useThemeArt();
+  const {
+    theme,
+    setTheme,
+    artStyle,
+    setArtStyle,
+    soundEnabled,
+    setSoundEnabled,
+    soundVolume,
+    setSoundVolume,
+    currency,
+    setCurrency,
+    fxSnapshot,
+    formatExact,
+  } = useThemeArt();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   async function syncPreferences(next: {
@@ -14,6 +27,7 @@ export function SettingsClient() {
     art_style?: 'anime' | 'realistic';
     sound_enabled?: boolean;
     sound_volume?: number;
+    currency?: CurrencyCode;
   }) {
     setSavedNotice(null);
     try {
@@ -37,13 +51,50 @@ export function SettingsClient() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
           <Palette className="h-4 w-4 text-amber-600 dark:text-amber-300" />
-          Display, Artwork &amp; Auction Audio Preferences
+          Display Currency, Theme, Artwork &amp; Audio Preferences
         </h2>
         {savedNotice && <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">{savedNotice}</span>}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {/* Theme Switch */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-zinc-300">
+              <Banknote className="h-3.5 w-3.5 text-emerald-500" />
+              Display Currency
+            </p>
+            <span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400">
+              €5M = {formatExact(5)}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(['EUR', 'USD', 'INR'] as CurrencyCode[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => {
+                  setCurrency(code);
+                  syncPreferences({ currency: code });
+                }}
+                className={`rounded-lg py-2 text-xs font-bold transition ${
+                  currency === code
+                    ? 'bg-emerald-500 text-black'
+                    : 'border border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'
+                }`}
+              >
+                {CURRENCY_META[code].label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 flex items-center gap-1 text-[10px] text-slate-500 dark:text-zinc-400">
+            <RefreshCw className="h-3 w-3 shrink-0" />
+            <span>
+              1 EUR = ${fxSnapshot.rates.USD.toFixed(3)} · ₹{fxSnapshot.rates.INR.toFixed(2)} (
+              {fxSnapshot.isFallback ? 'Offline baseline' : `ECB ${fxSnapshot.updatedAt.slice(0, 10)}`})
+            </span>
+          </p>
+        </div>
+
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
           <p className="mb-2 text-xs font-bold text-slate-700 dark:text-zinc-300">Theme Mode</p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -80,7 +131,6 @@ export function SettingsClient() {
           </div>
         </div>
 
-        {/* Art Style Switch */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
           <p className="mb-2 text-xs font-bold text-slate-700 dark:text-zinc-300">Player Card Art Style</p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -116,7 +166,6 @@ export function SettingsClient() {
           </div>
         </div>
 
-        {/* Sound Settings */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-bold text-slate-700 dark:text-zinc-300">Auction Sound FX</p>
