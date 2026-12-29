@@ -264,7 +264,7 @@ export function DivisionClubPicker({
             <button
               type="button"
               onClick={() => {
-                setSelectedLeagueId('kALL_IN_REGION');
+                setSelectedLeagueId('ALL_IN_REGION');
                 setShowLimit(60);
               }}
               className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
@@ -290,7 +290,7 @@ export function DivisionClubPicker({
                     setSelectedLeagueId(lg.id);
                     setShowLimit(60);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${ 
                     active
                       ? 'border-amber-500/70 bg-gradient-to-r from-amber-500/20 to-yellow-500/5 text-slate-900 shadow-sm dark:text-white'
                       : 'border-transparent hover:border-slate-900/10 hover:bg-white dark:hover:border-white/10 dark:hover:bg-white/5'
