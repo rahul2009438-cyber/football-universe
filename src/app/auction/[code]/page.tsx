@@ -5,26 +5,35 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  Bell,
   Bot,
   BrainCircuit,
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
   Eye,
   Gavel,
   Hammer,
+  History,
   LayoutGrid,
   Palette,
   Play,
+  RefreshCw,
   RotateCcw,
+  Search,
   Send,
+  Settings2,
+  ShieldAlert,
   Sparkles,
   Trophy,
   User,
   Users,
+  Vault,
   Volume2,
   VolumeX,
   X,
@@ -43,26 +52,50 @@ import type {
   Club,
   League,
   Player,
+  Position,
   PurchaseRecord,
   RankingEntry,
   RoomMessage,
   RoomParticipant,
+  SettledLotSnapshot,
   WatchlistItem,
 } from '@/types/football';
+
+type BidStateBadge =
+  | 'IDLE'
+  | 'BID_SUBMITTED'
+  | 'BID_ACCEPTED'
+  | 'HIGHEST_BIDDER'
+  | 'OUTBID'
+  | 'AUCTION_SOLD'
+  | 'AUCTION_UNSOLD';
+
+const BID_BADGE_STYLES: Record<BidStateBadge, { label: string; cls: string }> = {
+  IDLE: { label: 'READY TO BID', cls: 'border-slate-400/40 bg-slate-500/15 text-slate-700 dark:text-zinc-300' },
+  BID_SUBMITTED: { label: 'BID SUBMITTED…', cls: 'border-sky-400/60 bg-sky-500/20 text-sky-700 dark:text-sky-200 animate-pulse' },
+  BID_ACCEPTED: { label: 'BID ACCEPTED ✓', cls: 'border-emerald-400/60 bg-emerald-500/20 text-emerald-700 dark:text-emerald-200' },
+  HIGHEST_BIDDER: { label: 'HIGHEST BIDDER ★', cls: 'border-emerald-500 bg-emerald-500/25 text-emerald-800 dark:text-emerald-200' },
+  OUTBID: { label: 'OUTBID ⚠', cls: 'border-rose-500 bg-rose-500/20 text-rose-700 dark:text-rose-200' },
+  AUCTION_SOLD: { label: 'AUCTION SOLD', cls: 'border-amber-500 bg-amber-500/25 text-amber-800 dark:text-amber-200' },
+  AUCTION_UNSOLD: { label: 'AUCTION UNSOLD', cls: 'border-zinc-400 bg-zinc-500/20 text-zinc-700 dark:text-zinc-300' },
+};
 
 export default function LiveAuctionRoomPage() {
   const { code } = useParams<{ code: string }>();
   const router = useRouter();
   const roomCode = (code ?? '').toUpperCase();
-  const { artStyle, toggleArtStyle, soundEnabled, setSoundEnabled, soundVolume, setSoundVolume } = useThemeArt();
+  const { artStyle, toggleArtStyle, soundEnabled, setSoundEnabled, soundVolume, setSoundVolume, currency, formatPrice, fxSnapshot } =
+    useThemeArt();
 
   const [room, setRoom] = useState<AuctionRoom | null>(null);
   const [participants, setParticipants] = useState<RoomParticipant[]>([]);
   const [purchases, setPurchases] = useState<PurchaseRecord[]>([]);
   const [bids, setBids] = useState<BidRecord[]>([]);
+  const [allBids, setAllBids] = useState<BidRecord[]>([]);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [rankings, setRankings] = useState<RankingEntry[]>([]);
   const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
+  const [unsoldPlayers, setUnsoldPlayers] = useState<Player[]>([]);
   const [myParticipant, setMyParticipant] = useState<RoomParticipant | null>(null);
   const [clubs, setClubs] = useState<Club[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
@@ -72,23 +105,41 @@ export default function LiveAuctionRoomPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [customBidInput, setCustomBidInput] = useState<string>('');
   const [autoBidInput, setAutoBidInput] = useState<string>('');
   const [chatInput, setChatInput] = useState('');
   const [inspectSlotId, setInspectSlotId] = useState<string | null>(null);
-  const [bidding, setBidding] = useState(false);
+  const [bidSubmitting, setBidSubmitting] = useState(false);
+  const [justAcceptedLotId, setJustAcceptedLotId] = useState<string | null>(null);
   const [showTrackerDrawer, setShowTrackerDrawer] = useState(true);
   const [showWatchlistDrawer, setShowWatchlistDrawer] = useState(false);
+  const [rightTab, setRightTab] = useState<'bids' | 'timeline' | 'fairness'>('bids');
+  const [bidSearch, setBidSearch] = useState('');
   const [aiCommentary, setAiCommentary] = useState<string | null>(null);
   const [pricePulse, setPricePulse] = useState(false);
-  const [hammerBanner, setHammerBanner] = useState<{ outcome: 'sold' | 'unsold'; text: string } | null>(null);
+  const [toastAlert, setToastAlert] = useState<{ tone: 'warn' | 'info' | 'good'; text: string } | null>(null);
+
+  // Selected unsold player IDs for controlled Re-Auction round
+  const [selectedReauctionIds, setSelectedReauctionIds] = useState<string[]>([]);
+  // Completed Auction Replay cursor
+  const [replayIndex, setReplayIndex] = useState<number>(0);
+
+  // Explicit FINITE STATE MACHINE for temporary SOLD / UNSOLD + Club Crest overlay (never gets stuck!)
+  const [settledOverlay, setSettledOverlay] = useState<{
+    key: string;
+    snap: SettledLotSnapshot;
+  } | null>(null);
 
   const tickBusyRef = useRef(false);
+  const serverOffsetMsRef = useRef<number>(0);
   const prevBidRef = useRef<number>(0);
   const prevLeaderRef = useRef<string | null>(null);
-  const lastSoldMsgIdRef = useRef<string | null>(null);
+  const prevLotPlayerRef = useRef<string | null>(null);
+  const dismissedOverlaysRef = useRef<Set<string>>(new Set());
+  const initialSnapshotSeenRef = useRef<boolean>(false);
   const userInteractedRef = useRef(false);
 
   useEffect(() => {
@@ -107,24 +158,58 @@ export default function LiveAuctionRoomPage() {
         setError(data.error || 'Room not found');
         return;
       }
-      setRoom(data.room);
+      if (data.server_now) {
+        serverOffsetMsRef.current = Date.parse(data.server_now) - Date.now();
+      }
+      const nextRoom: AuctionRoom = data.room;
+      setRoom(nextRoom);
       setParticipants(data.participants ?? []);
       setPurchases(data.purchases ?? []);
       setBids(data.bids ?? []);
+      setAllBids(data.allBids ?? []);
       setMessages(data.messages ?? []);
       setRankings(data.rankings ?? []);
       setCurrentPlayer(data.currentPlayer ?? null);
+      setUnsoldPlayers(data.unsoldPlayers ?? []);
       setMyParticipant(data.myParticipant ?? null);
-      if (data.myParticipant?.auto_bid_max) {
+      if (data.myParticipant?.auto_bid_max && !autoBidInput) {
         setAutoBidInput(String(data.myParticipant.auto_bid_max));
       }
+
+      // Compute seconds left synchronously using calibrated server clock
+      if (nextRoom?.status === 'live' && nextRoom.round_ends_at) {
+        const syncedNow = Date.now() + serverOffsetMsRef.current;
+        setSecondsLeft(Math.max(0, Math.ceil((Date.parse(nextRoom.round_ends_at) - syncedNow) / 1000)));
+      }
+
+      // Trigger temporary SOLD/UNSOLD overlay ONLY once per newly settled lot snapshot
+      const snap = nextRoom?.last_settled_lot;
+      if (snap && snap.player_id) {
+        const snapKey = `${snap.lot_number}:${snap.player_id}:${snap.settled_at}`;
+        if (!initialSnapshotSeenRef.current) {
+          // On initial page load or reconnect, don't flash an old historical banner forever
+          dismissedOverlaysRef.current.add(snapKey);
+          initialSnapshotSeenRef.current = true;
+        } else if (!dismissedOverlaysRef.current.has(snapKey)) {
+          dismissedOverlaysRef.current.add(snapKey);
+          setSettledOverlay({ key: snapKey, snap });
+          if (soundEnabled && userInteractedRef.current) {
+            if (snap.outcome === 'sold') playSoldSound(soundVolume);
+            else playUnsoldSound(soundVolume);
+          }
+        }
+      } else {
+        initialSnapshotSeenRef.current = true;
+      }
+
+      setReconnecting(false);
       setError(null);
     } catch {
-      setError('Connection hiccup — reconnecting automatically...');
+      setReconnecting(true);
     } finally {
       setLoading(false);
     }
-  }, [roomCode]);
+  }, [roomCode, soundEnabled, soundVolume, autoBidInput]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -146,18 +231,46 @@ export default function LiveAuctionRoomPage() {
     fetchState();
   }, [fetchState]);
 
-  // Sound & Animation reactions on real-time room updates
+  // GUARANTEED AUTO-CLEAR for SOLD / UNSOLD overlay & winning club crest (isolated timer — never stuck!)
+  useEffect(() => {
+    if (!settledOverlay) return;
+    const t = window.setTimeout(() => {
+      setSettledOverlay(null);
+    }, 2200);
+    return () => window.clearTimeout(t);
+  }, [settledOverlay?.key]);
+
+  // Clear local lot-specific ephemeral indicators when advancing to next lot
+  useEffect(() => {
+    if (!room) return;
+    if (room.current_player_id !== prevLotPlayerRef.current) {
+      prevLotPlayerRef.current = room.current_player_id;
+      prevBidRef.current = room.current_bid ?? 0;
+      prevLeaderRef.current = room.highest_bidder_slot_id ?? null;
+      setJustAcceptedLotId(null);
+      setCustomBidInput('');
+      setError(null);
+    }
+  }, [room?.current_player_id, room]);
+
+  // Outbid toast + Bid sound reactions
   useEffect(() => {
     if (!room) return;
     if (room.current_bid > prevBidRef.current && room.current_bid > 0) {
       setPricePulse(true);
-      const t = setTimeout(() => setPricePulse(false), 700);
-      if (soundEnabled && userInteractedRef.current) {
-        if (myParticipant && prevLeaderRef.current === myParticipant.id && room.highest_bidder_slot_id !== myParticipant.id) {
-          playOutbidSound(soundVolume);
-        } else {
-          playBidSound(soundVolume);
-        }
+      const t = setTimeout(() => setPricePulse(false), 650);
+      if (
+        myParticipant &&
+        prevLeaderRef.current === myParticipant.id &&
+        room.highest_bidder_slot_id !== myParticipant.id
+      ) {
+        setToastAlert({
+          tone: 'warn',
+          text: `You were OUTBID on ${currentPlayer?.common_name ?? 'this lot'}! New high: ${formatPrice(room.current_bid)}`,
+        });
+        if (soundEnabled && userInteractedRef.current) playOutbidSound(soundVolume);
+      } else if (soundEnabled && userInteractedRef.current) {
+        playBidSound(soundVolume);
       }
       prevBidRef.current = room.current_bid;
       prevLeaderRef.current = room.highest_bidder_slot_id;
@@ -165,27 +278,27 @@ export default function LiveAuctionRoomPage() {
     }
     prevBidRef.current = room.current_bid;
     prevLeaderRef.current = room.highest_bidder_slot_id;
-  }, [room?.current_bid, room?.highest_bidder_slot_id, myParticipant, soundEnabled, soundVolume, room]);
+  }, [room?.current_bid, room?.highest_bidder_slot_id, myParticipant, currentPlayer?.common_name, soundEnabled, soundVolume, formatPrice, room]);
 
-  // Hammer SOLD / UNSOLD toast + sound from real-time message events
+  // Watchlist arrival notification
   useEffect(() => {
-    const lastSettle = [...messages].reverse().find((m) => m.message_type === 'sold' || m.message_type === 'unsold');
-    if (lastSettle && lastSettle.id !== lastSoldMsgIdRef.current) {
-      const isInitialLoad = lastSoldMsgIdRef.current === null;
-      lastSoldMsgIdRef.current = lastSettle.id;
-      if (!isInitialLoad) {
-        setHammerBanner({ outcome: lastSettle.message_type as 'sold' | 'unsold', text: lastSettle.content });
-        if (soundEnabled && userInteractedRef.current) {
-          if (lastSettle.message_type === 'sold') playSoldSound(soundVolume);
-          else playUnsoldSound(soundVolume);
-        }
-        const t = setTimeout(() => setHammerBanner(null), 2600);
-        return () => clearTimeout(t);
-      }
+    if (!currentPlayer || room?.status !== 'live') return;
+    const match = watchlist.find((w) => w.player_id === currentPlayer.id);
+    if (match) {
+      setToastAlert({
+        tone: 'info',
+        text: `Watchlist target ${currentPlayer.common_name} is NOW ON STAGE! (Your private max: ${match.max_personal_bid ? formatPrice(match.max_personal_bid) : 'Unset'})`,
+      });
     }
-  }, [messages, soundEnabled, soundVolume]);
+  }, [currentPlayer?.id, room?.status, watchlist, formatPrice]);
 
-  // Supabase Realtime subscription
+  useEffect(() => {
+    if (!toastAlert) return;
+    const t = setTimeout(() => setToastAlert(null), 4000);
+    return () => clearTimeout(t);
+  }, [toastAlert]);
+
+  // Supabase Realtime subscription + disconnect fallback poll
   useEffect(() => {
     if (!room?.id) return;
     const supabase = createClient();
@@ -196,23 +309,34 @@ export default function LiveAuctionRoomPage() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `room_id=eq.${room.id}` }, () => fetchState())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'purchases', filter: `room_id=eq.${room.id}` }, () => fetchState())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_messages', filter: `room_id=eq.${room.id}` }, () => fetchState())
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setReconnecting(true);
+        } else if (status === 'SUBSCRIBED') {
+          setReconnecting(false);
+        }
+      });
 
     return () => {
       supabase.removeChannel(channel);
     };
   }, [room?.id, fetchState]);
 
-  // Countdown + Smart AI / Settlement Ticker
+  // Stable Countdown + Server AI / Settlement Ticker (doesn't thrash on every bid!)
+  const roundEndsAtRef = useRef<string | null>(null);
+  roundEndsAtRef.current = room?.round_ends_at ?? null;
+  const roomStatus = room?.status ?? null;
+
   useEffect(() => {
-    if (!room || room.status !== 'live') return;
+    if (roomStatus !== 'live') return;
 
     const timer = setInterval(() => {
-      if (room.round_ends_at) {
-        const diff = Math.max(0, Math.ceil((new Date(room.round_ends_at).getTime() - Date.now()) / 1000));
+      if (roundEndsAtRef.current) {
+        const syncedNow = Date.now() + serverOffsetMsRef.current;
+        const diff = Math.max(0, Math.ceil((Date.parse(roundEndsAtRef.current) - syncedNow) / 1000));
         setSecondsLeft(diff);
       }
-    }, 300);
+    }, 250);
 
     const ticker = setInterval(async () => {
       if (tickBusyRef.current) return;
@@ -224,6 +348,8 @@ export default function LiveAuctionRoomPage() {
         if (d.action === 'settled' || d.action === 'ai_bid' || d.action === 'human_auto_bid') {
           await fetchState();
         }
+      } catch {
+        setReconnecting(true);
       } finally {
         tickBusyRef.current = false;
       }
@@ -233,7 +359,7 @@ export default function LiveAuctionRoomPage() {
       clearInterval(timer);
       clearInterval(ticker);
     };
-  }, [room, roomCode, fetchState]);
+  }, [roomStatus, roomCode, fetchState]);
 
   async function handleJoinRoom() {
     userInteractedRef.current = true;
@@ -257,11 +383,13 @@ export default function LiveAuctionRoomPage() {
   }
 
   async function handleClubChange(clubId: string) {
-    await fetch(`/api/rooms/${roomCode}`, {
+    const res = await fetch(`/api/rooms/${roomCode}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'select_club', club_id: clubId }),
     });
+    const d = await res.json();
+    if (!res.ok) setError(d.error || 'Could not switch club');
     await fetchState();
   }
 
@@ -274,6 +402,17 @@ export default function LiveAuctionRoomPage() {
     await fetchState();
   }
 
+  async function handleUpdateRoomSettings(patch: { visibility?: 'public' | 'private'; countdown_seconds?: number; bid_increment?: number }) {
+    const res = await fetch(`/api/rooms/${roomCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'update_settings', ...patch }),
+    });
+    const d = await res.json();
+    if (!res.ok) setError(d.error || 'Update failed');
+    await fetchState();
+  }
+
   async function handleStartAuction() {
     userInteractedRef.current = true;
     const res = await fetch(`/api/rooms/${roomCode}`, {
@@ -283,6 +422,20 @@ export default function LiveAuctionRoomPage() {
     });
     const d = await res.json();
     if (!res.ok) setError(d.error || 'Could not start auction');
+    await fetchState();
+  }
+
+  async function handleStartReauction() {
+    if (selectedReauctionIds.length === 0) return;
+    userInteractedRef.current = true;
+    const res = await fetch(`/api/rooms/${roomCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reauction', player_ids: selectedReauctionIds }),
+    });
+    const d = await res.json();
+    if (!res.ok) setError(d.error || 'Could not start re-auction');
+    else setSelectedReauctionIds([]);
     await fetchState();
   }
 
@@ -300,24 +453,29 @@ export default function LiveAuctionRoomPage() {
 
   async function placeBid(amount: number) {
     userInteractedRef.current = true;
-    if (!room?.current_player_id || bidding || !myParticipant) return;
+    if (!room?.current_player_id || bidSubmitting || !myParticipant) return;
     if (amount > myParticipant.budget_remaining) {
-      setError(`Bid €${amount}M exceeds your remaining €${myParticipant.budget_remaining}M budget.`);
+      setError(`Bid ${formatPrice(amount)} exceeds your remaining ${formatPrice(myParticipant.budget_remaining)} budget.`);
       return;
     }
-    setBidding(true);
+    setBidSubmitting(true);
     setError(null);
+    const targetPlayerId = room.current_player_id;
     try {
       const res = await fetch(`/api/rooms/${roomCode}/bid`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ player_id: room.current_player_id, amount }),
+        body: JSON.stringify({ player_id: targetPlayerId, amount }),
       });
       const d = await res.json();
-      if (!res.ok) setError(d.error || 'Bid rejected');
+      if (!res.ok) {
+        setError(d.error || 'Bid rejected by server');
+      } else {
+        setJustAcceptedLotId(targetPlayerId);
+      }
       await fetchState();
     } finally {
-      setBidding(false);
+      setBidSubmitting(false);
     }
   }
 
@@ -325,7 +483,7 @@ export default function LiveAuctionRoomPage() {
     e.preventDefault();
     const val = Number(customBidInput);
     if (!Number.isInteger(val) || val < minNextBid) {
-      setError(`Enter a whole number ≥ €${minNextBid}M.`);
+      setError(`Enter a whole €M amount ≥ ${minNextBid} (currently ${formatPrice(minNextBid)}).`);
       return;
     }
     await placeBid(val);
@@ -342,6 +500,7 @@ export default function LiveAuctionRoomPage() {
     });
     const d = await res.json();
     if (!res.ok) setError(d.error || 'Failed to set auto-bid');
+    else setToastAlert({ tone: 'good', text: val === null ? 'Private Auto-Bid cleared.' : `Private Auto-Max set to ${formatPrice(val)}.` });
     await fetchState();
   }
 
@@ -364,7 +523,7 @@ export default function LiveAuctionRoomPage() {
   }
 
   const copyShareResult = () => {
-    const summary = `Football Universe 2.0 Auction Results (${room?.name} · #${room?.room_code}): ${rankings
+    const summary = `Football Universe 3.0 Auction Results (${room?.name} · #${room?.room_code}): ${rankings
       .slice(0, 3)
       .map((r) => `#${r.overall_rank} ${participants.find((p) => p.id === r.participant_id)?.club_name ?? 'Club'}`)
       .join(' | ')} — ${window.location.href}`;
@@ -380,11 +539,45 @@ export default function LiveAuctionRoomPage() {
   const hasLeader = Boolean(room?.highest_bidder_slot_id && currentHigh > 0);
   const minNextBid = hasLeader ? currentHigh + inc : startBid;
   const highestBidder = participants.find((p) => p.id === room?.highest_bidder_slot_id) ?? null;
+  const highestBidderClub = highestBidder?.club_id ? clubMap.get(highestBidder.club_id) : undefined;
 
   const myPurchases = useMemo(
     () => (myParticipant ? purchases.filter((p) => p.participant_id === myParticipant.id) : []),
     [purchases, myParticipant],
   );
+
+  // Explicit Bid Status Computation
+  const myLatestBidOnLot = useMemo(() => {
+    if (!myParticipant || !currentPlayer) return null;
+    return bids.find((b) => b.participant_id === myParticipant.id && b.player_id === currentPlayer.id) ?? null;
+  }, [bids, myParticipant, currentPlayer]);
+
+  const bidStatus: BidStateBadge = useMemo(() => {
+    if (bidSubmitting) return 'BID_SUBMITTED';
+    if (settledOverlay) return settledOverlay.snap.outcome === 'sold' ? 'AUCTION_SOLD' : 'AUCTION_UNSOLD';
+    if (myParticipant && room?.highest_bidder_slot_id === myParticipant.id) return 'HIGHEST_BIDDER';
+    if (myLatestBidOnLot && room?.highest_bidder_slot_id && room.highest_bidder_slot_id !== myParticipant?.id) return 'OUTBID';
+    if (justAcceptedLotId && room?.current_player_id === justAcceptedLotId && myLatestBidOnLot) return 'BID_ACCEPTED';
+    return 'IDLE';
+  }, [bidSubmitting, settledOverlay, myParticipant, room?.highest_bidder_slot_id, justAcceptedLotId, room?.current_player_id, myLatestBidOnLot]);
+
+  // Position Requirement Alerts for My Club
+  const myMissingPositions = useMemo(() => {
+    if (!myParticipant || !room) return [];
+    const counts: Record<Position, number> = {
+      GK: myPurchases.filter((p) => p.player?.position === 'GK').length,
+      DEF: myPurchases.filter((p) => p.player?.position === 'DEF').length,
+      MID: myPurchases.filter((p) => p.player?.position === 'MID').length,
+      FWD: myPurchases.filter((p) => p.player?.position === 'FWD').length,
+    };
+    const reqs: [Position, number][] = [
+      ['GK', room.config?.min_gk ?? 1],
+      ['DEF', room.config?.min_def ?? 4],
+      ['MID', room.config?.min_mid ?? 3],
+      ['FWD', room.config?.min_fwd ?? 3],
+    ];
+    return reqs.filter(([pos, min]) => counts[pos] < min).map(([pos, min]) => ({ pos, have: counts[pos], need: min }));
+  }, [myParticipant, room, myPurchases]);
 
   const currentWatchTarget = useMemo(
     () => (currentPlayer ? watchlist.find((w) => w.player_id === currentPlayer.id) ?? null : null),
@@ -399,27 +592,52 @@ export default function LiveAuctionRoomPage() {
     const reserve = slotsLeft * Math.max(4, Math.floor(startBid * 0.6));
     const maxSafe = myParticipant.budget_remaining - reserve;
     if (myPurchases.length >= maxSquad) return { tone: 'warn', text: 'Squad limit already full.' };
+    if (minNextBid > myParticipant.budget_remaining) {
+      return { tone: 'warn', text: `Insufficient budget: ${formatPrice(minNextBid)} exceeds remaining ${formatPrice(myParticipant.budget_remaining)}.` };
+    }
     if (minNextBid > maxSafe) {
       return {
         tone: 'warn',
-        text: `Risky bid: €${minNextBid}M passes your safe ceiling (€${Math.max(0, maxSafe)}M) keeping €${reserve}M for ${slotsLeft} empty slots.`,
+        text: `Budget Warning: ${formatPrice(minNextBid)} passes safe reserve ceiling (${formatPrice(Math.max(0, maxSafe))}) keeping ${formatPrice(reserve)} for ${slotsLeft} remaining slots.`,
       };
     }
     if (countPos === 0) {
-      return { tone: 'good', text: `Priority fit: fills an open ${currentPlayer.position} role comfortably within safe budget.` };
+      return { tone: 'good', text: `Priority fit: fills an open ${currentPlayer.position} role comfortably within budget.` };
     }
     return {
       tone: 'neutral',
-      text: `Depth target: holds ${countPos} ${currentPlayer.position}(s). Safe ceiling up to €${maxSafe}M.`,
+      text: `Depth target: holds ${countPos} ${currentPlayer.position}(s). Safe ceiling up to ${formatPrice(maxSafe)}.`,
     };
-  }, [myParticipant, currentPlayer, myPurchases, room?.config?.squad_size, startBid, minNextBid]);
+  }, [myParticipant, currentPlayer, myPurchases, room?.config?.squad_size, startBid, minNextBid, formatPrice]);
+
+  // Searchable room bid history & Auction Replay
+  const filteredAllBids = useMemo(() => {
+    const q = bidSearch.trim().toLowerCase();
+    const src = room?.status === 'live' && !q ? bids : allBids;
+    if (!q) return src.slice(0, 25);
+    return src.filter((b) => {
+      const p = participants.find((x) => x.id === b.participant_id);
+      return (
+        p?.manager_name.toLowerCase().includes(q) ||
+        p?.club_name.toLowerCase().includes(q) ||
+        b.player_id.toLowerCase().includes(q)
+      );
+    });
+  }, [bidSearch, room?.status, bids, allBids, participants]);
+
+  const orderedReplayPurchases = useMemo(
+    () => [...purchases].sort((a, b) => a.lot_number - b.lot_number),
+    [purchases],
+  );
 
   // Post-auction highlights
   const bestBargain = useMemo(() => {
     if (!purchases.length) return null;
-    return [...purchases]
-      .filter((p) => p.player)
-      .sort((a, b) => (b.player!.base_auction_value - b.price) - (a.player!.base_auction_value - a.price))[0] ?? null;
+    return (
+      [...purchases]
+        .filter((p) => p.player)
+        .sort((a, b) => b.player!.base_auction_value - b.price - (a.player!.base_auction_value - a.price))[0] ?? null
+    );
   }, [purchases]);
 
   const topPurchase = useMemo(() => {
@@ -438,7 +656,7 @@ export default function LiveAuctionRoomPage() {
   if (!room) {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
-        <p className="text-lg font-bold text-white">{error ?? 'Auction Room Not Found'}</p>
+        <p className="text-lg font-bold text-slate-900 dark:text-white">{error ?? 'Auction Room Not Found'}</p>
         <Link href="/auction" className="mt-4 inline-block rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-black">
           Back to Auction Lobby
         </Link>
@@ -446,20 +664,60 @@ export default function LiveAuctionRoomPage() {
     );
   }
 
+  const settledClub = settledOverlay?.snap.winner_club_id ? clubMap.get(settledOverlay.snap.winner_club_id) : undefined;
+  const badgeCfg = BID_BADGE_STYLES[bidStatus];
+
   return (
     <div className="space-y-5 pb-28 lg:pb-6">
-      {/* Hammer SOLD / UNSOLD Overlay */}
-      {hammerBanner && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px]">
+      {/* Live Auction Toast Notification */}
+      {toastAlert && (
+        <div
+          className={`fixed right-4 top-20 z-40 flex max-w-sm items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs font-bold shadow-xl backdrop-blur-md ${
+            toastAlert.tone === 'warn'
+              ? 'border-rose-500 bg-rose-950/95 text-rose-100'
+              : toastAlert.tone === 'good'
+                ? 'border-emerald-500 bg-emerald-950/95 text-emerald-100'
+                : 'border-amber-400 bg-slate-950/95 text-amber-100'
+          }`}
+        >
+          <Bell className="h-4 w-4 shrink-0" />
+          <span className="flex-1">{toastAlert.text}</span>
+          <button type="button" onClick={() => setToastAlert(null)} aria-label="Dismiss alert">
+            <X className="h-3.5 w-3.5 opacity-70" />
+          </button>
+        </div>
+      )}
+
+      {/* Controlled Temporary SOLD / UNSOLD Overlay — Guaranteed auto-clear in 2.2s */}
+      {settledOverlay && (
+        <div
+          onClick={() => setSettledOverlay(null)}
+          className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+        >
           <div
-            className={`animate-hammer-stamp flex items-center gap-3 rounded-2xl border-4 px-8 py-5 text-xl font-black uppercase tracking-wider shadow-2xl ${
-              hammerBanner.outcome === 'sold'
-                ? 'border-amber-300 bg-gradient-to-r from-amber-600 to-yellow-500 text-black'
-                : 'border-zinc-400 bg-zinc-900 text-zinc-200'
+            className={`animate-hammer-stamp flex max-w-md flex-col items-center gap-3 rounded-3xl border-4 px-7 py-6 text-center shadow-2xl ${
+              settledOverlay.snap.outcome === 'sold'
+                ? 'border-amber-300 bg-gradient-to-br from-amber-500 via-yellow-400 to-amber-500 text-black'
+                : 'border-zinc-400 bg-zinc-900 text-zinc-100'
             }`}
           >
-            <Hammer className="h-8 w-8" />
-            <span>{hammerBanner.text}</span>
+            {settledOverlay.snap.outcome === 'sold' && settledOverlay.snap.winner_club_name ? (
+              <ClubCrest club={settledClub} fallbackName={settledOverlay.snap.winner_club_name} size="lg" />
+            ) : (
+              <Hammer className="h-10 w-10" />
+            )}
+            <p className="text-xs font-black uppercase tracking-[0.22em]">
+              {settledOverlay.snap.outcome === 'sold' ? 'Lot Sold · Entering Club Vault' : 'Lot Went Unsold'}
+            </p>
+            <p className="text-2xl font-black">{settledOverlay.snap.player_name}</p>
+            {settledOverlay.snap.outcome === 'sold' ? (
+              <p className="text-sm font-extrabold">
+                {settledOverlay.snap.winner_club_name} ({settledOverlay.snap.winner_manager_name}) ·{' '}
+                {formatPrice(settledOverlay.snap.price, { includeBaseWhenConverted: true })}
+              </p>
+            ) : (
+              <p className="text-xs opacity-80">Moved to Unsold Player Market for optional Re-Auction.</p>
+            )}
           </div>
         </div>
       )}
@@ -485,6 +743,15 @@ export default function LiveAuctionRoomPage() {
             >
               {room.status}
             </span>
+            {reconnecting && (
+              <button
+                type="button"
+                onClick={fetchState}
+                className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-200"
+              >
+                <RefreshCw className="h-3 w-3 animate-spin" /> Reconnecting…
+              </button>
+            )}
             {!myParticipant && (
               <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-bold text-purple-700 dark:text-purple-200">
                 <Eye className="h-3 w-3" /> Spectator Mode
@@ -495,7 +762,14 @@ export default function LiveAuctionRoomPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Art & Sound mini controls */}
+          <Link
+            href={`/vault?room=${room.room_code}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-200"
+          >
+            <Vault className="h-3.5 w-3.5" />
+            Club Vaults
+          </Link>
+
           <button
             type="button"
             onClick={toggleArtStyle}
@@ -606,7 +880,7 @@ export default function LiveAuctionRoomPage() {
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
-                    {w.player?.position} · Max Personal: <strong>€{w.max_personal_bid ?? '—'}M</strong>
+                    {w.player?.position} · Max: <strong>{w.max_personal_bid ? formatPrice(w.max_personal_bid) : 'Unset'}</strong>
                   </p>
                 </div>
               ))}
@@ -615,11 +889,11 @@ export default function LiveAuctionRoomPage() {
         </div>
       )}
 
-      {error && <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-200">{error}</div>}
+      {error && <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-semibold text-rose-700 dark:text-rose-200">{error}</div>}
 
       {/* Main 12-Col Arena */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* Left: Persistent Live Squad Purchase Tracker (Expandable on mobile) */}
+        {/* Left: Persistent Live Squad Purchase Tracker (10 Club Slots) */}
         <div className="space-y-2.5 rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm lg:col-span-3 dark:border-white/10 dark:bg-[#0d111a]/90">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
@@ -634,6 +908,29 @@ export default function LiveAuctionRoomPage() {
               {showTrackerDrawer ? 'Compact' : 'Expand'}
             </button>
           </div>
+
+          {/* Squad Completion Tracker & Position Alerts for My Club */}
+          {myParticipant && (
+            <div className="space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px]">
+              <div className="flex items-center justify-between font-bold text-amber-800 dark:text-amber-200">
+                <span>Squad Progress</span>
+                <span>
+                  {myPurchases.length}/{room.config.squad_size}
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-black/20">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${Math.min(100, Math.round((myPurchases.length / Math.max(1, room.config.squad_size)) * 100))}%` }}
+                />
+              </div>
+              {myMissingPositions.length > 0 && (
+                <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                  Needs: {myMissingPositions.map((m) => `${m.need - m.have} ${m.pos}`).join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             {participants.map((p) => {
@@ -666,27 +963,27 @@ export default function LiveAuctionRoomPage() {
                           </p>
                         </div>
                         <p className="truncate text-[10px] text-slate-500 dark:text-zinc-400">
-                          {p.is_ai ? p.ai_personality : p.manager_name} · {pPurchases.length}/{room.config.squad_size} · Spent €{spent}M
+                          {p.is_ai ? p.ai_personality : p.manager_name} · {pPurchases.length}/{room.config.squad_size} · Spent{' '}
+                          {formatPrice(spent)}
                         </p>
                       </div>
                     </div>
                     <span className="shrink-0 font-mono text-xs font-black text-emerald-600 dark:text-emerald-300">
-                      €{p.budget_remaining}M
+                      {formatPrice(p.budget_remaining)}
                     </span>
                   </div>
 
-                  {/* Mini Purchased Players List directly visible */}
                   {showTrackerDrawer && pPurchases.length > 0 && (
                     <div className="mt-2 space-y-0.5 border-t border-slate-900/10 pt-1.5 text-[10px] text-slate-700 dark:border-white/10 dark:text-zinc-300">
                       {pPurchases.slice(0, 5).map((pur) => (
-                        <div key={pur.id} className="flex justify-between">
+                        <div key={pur.id} className="flex justify-between gap-2">
                           <span className="truncate">{pur.player?.common_name ?? pur.player_id}</span>
-                          <span className="font-mono font-bold text-amber-600 dark:text-amber-300">€{pur.price}M</span>
+                          <span className="shrink-0 font-mono font-bold text-amber-600 dark:text-amber-300">
+                            {formatPrice(pur.price)}
+                          </span>
                         </div>
                       ))}
-                      {pPurchases.length > 5 && (
-                        <p className="text-[9px] text-slate-400">+{pPurchases.length - 5} more players</p>
-                      )}
+                      {pPurchases.length > 5 && <p className="text-[9px] text-slate-400">+{pPurchases.length - 5} more players</p>}
                     </div>
                   )}
                 </div>
@@ -703,11 +1000,11 @@ export default function LiveAuctionRoomPage() {
                 <Gavel className="mx-auto mb-2 h-10 w-10 text-amber-500" />
                 <h2 className="text-xl font-black text-slate-900 dark:text-white">Pre-Auction Lobby</h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
-                  Invite Code <strong className="font-mono text-amber-600 dark:text-amber-300">{room.room_code}</strong> · Share URL with friends or launch against AI.
+                  Invite Code <strong className="font-mono text-amber-600 dark:text-amber-300">{room.room_code}</strong> · Currency View:{' '}
+                  <strong>{currency}</strong>
                 </p>
               </div>
 
-              {/* Shareable Invite Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs">
                 <span className="truncate font-mono text-[11px] text-sky-800 dark:text-sky-200">
                   {typeof window !== 'undefined' ? window.location.href : `/auction/${room.room_code}`}
@@ -747,7 +1044,7 @@ export default function LiveAuctionRoomPage() {
                             {hp.manager_name} {hp.user_id === room.host_user_id ? '★ Host' : ''}
                           </p>
                           <p className="truncate text-[10px] text-slate-500 dark:text-zinc-400">
-                            {hp.club_name} · €{hp.budget_starting}M
+                            {hp.club_name} · {formatPrice(hp.budget_starting)}
                           </p>
                         </div>
                         <span
@@ -763,6 +1060,38 @@ export default function LiveAuctionRoomPage() {
                     ))}
                 </div>
               </div>
+
+              {/* Host Private Room Controls */}
+              {room.host_user_id === userId && (
+                <div className="space-y-2 rounded-xl border border-purple-500/30 bg-purple-500/10 p-3 text-xs">
+                  <p className="flex items-center gap-1.5 font-extrabold text-purple-800 dark:text-purple-200">
+                    <Settings2 className="h-3.5 w-3.5" /> Host Room Controls
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateRoomSettings({ visibility: room.visibility === 'private' ? 'public' : 'private' })}
+                      className="rounded-lg border border-purple-400/40 bg-white/80 py-1.5 text-[11px] font-bold text-slate-900 dark:bg-black/40 dark:text-white"
+                    >
+                      {room.visibility === 'private' ? 'Private Room' : 'Public Room'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateRoomSettings({ countdown_seconds: room.config.countdown_seconds === 15 ? 25 : 15 })}
+                      className="rounded-lg border border-purple-400/40 bg-white/80 py-1.5 text-[11px] font-bold text-slate-900 dark:bg-black/40 dark:text-white"
+                    >
+                      Timer: {room.config.countdown_seconds}s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateRoomSettings({ bid_increment: room.config.bid_increment === 1 ? 2 : 1 })}
+                      className="rounded-lg border border-purple-400/40 bg-white/80 py-1.5 text-[11px] font-bold text-slate-900 dark:bg-black/40 dark:text-white"
+                    >
+                      Min Inc: €{room.config.bid_increment}M
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {myParticipant && (
                 <div className="space-y-3 rounded-xl border border-slate-900/10 bg-slate-50 p-4 dark:border-white/10 dark:bg-black/40">
@@ -820,11 +1149,11 @@ export default function LiveAuctionRoomPage() {
 
               <div className="grid grid-cols-3 gap-2.5 text-xs">
                 <div className="rounded-xl border border-slate-900/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-black/35">
-                  <p className="text-slate-500 dark:text-zinc-400">Budget Rule ({room.config.budget_mode ?? 'preset'})</p>
+                  <p className="text-slate-500 dark:text-zinc-400">Budget ({room.config.budget_mode ?? 'preset'})</p>
                   <p className="mt-0.5 font-extrabold text-slate-900 dark:text-white">
                     {room.config.budget_mode === 'random'
-                      ? `Random €${room.config.random_budget_min}-${room.config.random_budget_max}M`
-                      : `€${room.config.starting_budget}M`}
+                      ? `${formatPrice(room.config.random_budget_min)}–${formatPrice(room.config.random_budget_max)}`
+                      : formatPrice(room.config.starting_budget)}
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-900/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-black/35">
@@ -843,23 +1172,28 @@ export default function LiveAuctionRoomPage() {
 
           {room.status === 'live' && currentPlayer && (
             <div className="space-y-4 rounded-2xl border-2 border-amber-500/40 bg-white/95 p-5 shadow-2xl dark:bg-[#0d111a]/95">
-              {/* Lot Header + Animated Countdown */}
-              <div className="flex items-center justify-between">
+              {/* Lot Header + Bid Status State Badge + Animated Countdown */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                   <span>
                     Lot {room.current_queue_index + 1}/{room.player_queue.length}
                   </span>
                   <span>· {bids.length} bid(s)</span>
                 </div>
-                <div
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-sm font-black ${
-                    secondsLeft <= 6
-                      ? 'animate-pulse border-rose-500/60 bg-rose-500/20 text-rose-600 dark:text-rose-200'
-                      : 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-200'
-                  }`}
-                >
-                  <Clock className="h-4 w-4" />
-                  {secondsLeft}s
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black tracking-wider ${badgeCfg.cls}`}>
+                    {badgeCfg.label}
+                  </span>
+                  <div
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-sm font-black ${
+                      secondsLeft <= 6
+                        ? 'animate-pulse border-rose-500/60 bg-rose-500/20 text-rose-600 dark:text-rose-200'
+                        : 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-200'
+                    }`}
+                  >
+                    <Clock className="h-4 w-4" />
+                    {secondsLeft}s
+                  </div>
                 </div>
               </div>
 
@@ -870,7 +1204,8 @@ export default function LiveAuctionRoomPage() {
               {currentWatchTarget && (
                 <div className="flex items-center justify-between rounded-xl border border-amber-400/50 bg-amber-400/15 px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
                   <span className="font-bold">
-                    ★ Watchlist ({currentWatchTarget.priority.toUpperCase()}) — Private Max: €{currentWatchTarget.max_personal_bid ?? '—'}M
+                    ★ Watchlist ({currentWatchTarget.priority.toUpperCase()}) — Private Max:{' '}
+                    {currentWatchTarget.max_personal_bid ? formatPrice(currentWatchTarget.max_personal_bid) : 'Unset'}
                   </span>
                   {currentWatchTarget.max_personal_bid && minNextBid > currentWatchTarget.max_personal_bid && (
                     <span className="inline-flex items-center gap-1 font-extrabold text-rose-500">
@@ -880,31 +1215,68 @@ export default function LiveAuctionRoomPage() {
                 </div>
               )}
 
-              {/* Animated Price & Highest Bidder */}
+              {/* Crystal Clear 4-Metric Bid Information Hierarchy */}
               <div
-                className={`grid grid-cols-2 gap-3 rounded-xl border border-slate-900/10 bg-slate-900 p-3.5 text-white dark:border-white/10 dark:bg-black/60 ${
+                className={`space-y-3 rounded-xl border border-slate-900/10 bg-slate-900 p-4 text-white dark:border-white/10 dark:bg-black/65 ${
                   pricePulse ? 'animate-bid-pulse' : ''
                 }`}
               >
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-400">
-                    {hasLeader ? 'Current Highest Bid' : 'Scaled Opening Ask'}
-                  </p>
-                  <p className="text-3xl font-black text-amber-300">
-                    €{hasLeader ? currentHigh : startBid}M
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-400">Leading Manager</p>
-                  <p className="truncate text-sm font-extrabold text-white">
-                    {highestBidder ? highestBidder.club_name : 'Opening Lot — Place 1st Bid'}
-                  </p>
-                  {highestBidder && (
-                    <p className="text-[11px] text-zinc-400">
-                      {highestBidder.is_ai ? highestBidder.ai_personality : highestBidder.manager_name}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-zinc-400">
+                      {hasLeader ? 'Current Highest Bid' : 'Room Opening Ask'}
                     </p>
-                  )}
+                    <p className="text-2xl font-black text-amber-300 sm:text-3xl">
+                      {formatPrice(hasLeader ? currentHigh : startBid)}
+                    </p>
+                    <p className="text-[10px] text-zinc-400">
+                      Original Base: {formatPrice(currentPlayer.base_auction_value)} · Lot Open: {formatPrice(startBid)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    {highestBidder && (
+                      <ClubCrest
+                        club={highestBidderClub}
+                        fallbackName={highestBidder.club_name}
+                        colors={highestBidder.club_colors}
+                        size="sm"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">Latest Highest Bidder</p>
+                      <p className="truncate text-sm font-extrabold text-white">
+                        {highestBidder ? highestBidder.club_name : 'No Bids Yet'}
+                      </p>
+                      <p className="truncate text-[11px] text-amber-200/90">
+                        {highestBidder
+                          ? highestBidder.is_ai
+                            ? `AI · ${highestBidder.ai_personality}`
+                            : highestBidder.manager_name
+                          : 'Place opening bid below'}
+                      </p>
+                    </div>
+                  </div>
                 </div>
+
+                {/* My Latest Bid + Minimum Next Valid Bid */}
+                {myParticipant && (
+                  <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-2.5 text-[11px]">
+                    <div>
+                      <span className="block text-[10px] text-zinc-400">Your Latest Bid</span>
+                      <strong className="font-mono text-white">
+                        {myLatestBidOnLot ? formatPrice(myLatestBidOnLot.amount) : 'None on lot'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-zinc-400">Min Next Valid Bid</span>
+                      <strong className="font-mono text-amber-300">{formatPrice(minNextBid)}</strong>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-zinc-400">Remaining Budget</span>
+                      <strong className="font-mono text-emerald-300">{formatPrice(myParticipant.budget_remaining)}</strong>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* AI Strategic Commentary */}
@@ -915,7 +1287,7 @@ export default function LiveAuctionRoomPage() {
                 </div>
               )}
 
-              {/* Personal Auction Intelligence */}
+              {/* Personal Auction Intelligence + Budget Warning */}
               {auctionAdvice && (
                 <div
                   className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
@@ -931,24 +1303,15 @@ export default function LiveAuctionRoomPage() {
                 </div>
               )}
 
-              {/* Desktop Bidding Dock: +1, +5, +10, +25, +50 + Custom Input */}
+              {/* Bidding Dock: +1, +5, +10, +25, +50 + Custom Input */}
               {myParticipant ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600 dark:text-zinc-400">
-                      Your Budget: <strong className="font-mono text-emerald-600 dark:text-emerald-300">€{myParticipant.budget_remaining}M</strong>
-                    </span>
-                    <span className="text-slate-600 dark:text-zinc-400">
-                      Min Valid Bid: <strong className="font-mono text-amber-600 dark:text-amber-300">€{minNextBid}M</strong>
-                    </span>
-                  </div>
-
                   <div className="grid grid-cols-5 gap-1.5">
                     {QUICK_BID_DELTAS.map((delta) => {
                       const amt = hasLeader ? currentHigh + delta : startBid + (delta === 1 ? 0 : delta);
                       const invalidInc = amt < minNextBid;
                       const disabled =
-                        bidding ||
+                        bidSubmitting ||
                         invalidInc ||
                         room.highest_bidder_slot_id === myParticipant.id ||
                         myParticipant.budget_remaining < amt;
@@ -958,10 +1321,10 @@ export default function LiveAuctionRoomPage() {
                           type="button"
                           disabled={disabled}
                           onClick={() => placeBid(amt)}
-                          className="rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 py-2.5 text-center font-mono text-xs font-black text-black shadow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
+                          className="rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 px-1 py-2 text-center font-mono text-[11px] font-black text-black shadow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
                         >
-                          <span className="block text-[10px]">+{delta}</span>
-                          <span>€{amt}M</span>
+                          <span className="block text-[9px] uppercase">+{delta}M €</span>
+                          <span className="block truncate">{formatPrice(amt)}</span>
                         </button>
                       );
                     })}
@@ -975,15 +1338,15 @@ export default function LiveAuctionRoomPage() {
                         max={myParticipant.budget_remaining}
                         value={customBidInput}
                         onChange={(e) => setCustomBidInput(e.target.value)}
-                        placeholder={`Custom ≥ €${minNextBid}M`}
+                        placeholder={`Bid ≥ €${minNextBid}M`}
                         className="w-full rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
                       />
                       <button
                         type="submit"
-                        disabled={bidding || room.highest_bidder_slot_id === myParticipant.id}
+                        disabled={bidSubmitting || room.highest_bidder_slot_id === myParticipant.id}
                         className="shrink-0 rounded-xl bg-emerald-400 px-3 py-2 text-xs font-extrabold text-black disabled:opacity-40"
                       >
-                        Bid
+                        {bidSubmitting ? 'Sending…' : 'Place Bid'}
                       </button>
                     </form>
 
@@ -996,7 +1359,7 @@ export default function LiveAuctionRoomPage() {
                           max={myParticipant.budget_remaining}
                           value={autoBidInput}
                           onChange={(e) => setAutoBidInput(e.target.value)}
-                          placeholder="Private Auto-Max"
+                          placeholder="Auto-Max (€M)"
                           className="w-full rounded-xl border border-slate-900/15 bg-slate-50 py-2 pl-7 pr-2 text-xs text-slate-900 outline-none focus:border-sky-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
                         />
                       </div>
@@ -1008,6 +1371,9 @@ export default function LiveAuctionRoomPage() {
                       </button>
                     </form>
                   </div>
+                  <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                    Server bids settle in base EUR millions (€M). Display view: {currency} ({fxSnapshot.isFallback ? 'Baseline' : 'Live ECB'}). Switching currency never alters bids.
+                  </p>
                 </div>
               ) : (
                 !allHumansTaken && (
@@ -1030,7 +1396,7 @@ export default function LiveAuctionRoomPage() {
                   <Trophy className="h-8 w-8 text-amber-400" />
                   <div>
                     <h2 className="text-xl font-black text-slate-900 dark:text-white">Auction Complete!</h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">All 10 clubs finalized squads &amp; tactical awards.</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">All purchased players are now in their Club Vaults.</p>
                   </div>
                 </div>
                 <button
@@ -1043,13 +1409,12 @@ export default function LiveAuctionRoomPage() {
                 </button>
               </div>
 
-              {/* Post-auction highlights */}
               <div className="grid gap-3 sm:grid-cols-2">
                 {topPurchase?.player && (
                   <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs">
                     <p className="font-bold uppercase text-amber-700 dark:text-amber-300">Most Expensive Signing</p>
                     <p className="mt-1 font-extrabold text-slate-900 dark:text-white">
-                      {topPurchase.player.common_name} — €{topPurchase.price}M
+                      {topPurchase.player.common_name} — {formatPrice(topPurchase.price, { includeBaseWhenConverted: true })}
                     </p>
                   </div>
                 )}
@@ -1057,11 +1422,94 @@ export default function LiveAuctionRoomPage() {
                   <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs">
                     <p className="font-bold uppercase text-emerald-700 dark:text-emerald-300">Best Value Bargain</p>
                     <p className="mt-1 font-extrabold text-slate-900 dark:text-white">
-                      {bestBargain.player.common_name} — €{bestBargain.price}M (Base €{bestBargain.player.base_auction_value}M)
+                      {bestBargain.player.common_name} — {formatPrice(bestBargain.price)} (Base {formatPrice(bestBargain.player.base_auction_value)})
                     </p>
                   </div>
                 )}
               </div>
+
+              {/* Auction Replay Stepper */}
+              {orderedReplayPurchases.length > 0 && (
+                <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3.5 text-xs">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 font-extrabold text-sky-800 dark:text-sky-200">
+                      <History className="h-3.5 w-3.5" /> Auction Replay ({replayIndex + 1}/{orderedReplayPurchases.length})
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setReplayIndex((i) => Math.max(0, i - 1))}
+                        className="rounded border border-sky-500/30 bg-white/80 p-1 text-slate-900 dark:bg-black/40 dark:text-white"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReplayIndex((i) => Math.min(orderedReplayPurchases.length - 1, i + 1))}
+                        className="rounded border border-sky-500/30 bg-white/80 p-1 text-slate-900 dark:bg-black/40 dark:text-white"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  {(() => {
+                    const rp = orderedReplayPurchases[replayIndex];
+                    const wp = participants.find((p) => p.id === rp?.participant_id);
+                    if (!rp) return null;
+                    return (
+                      <p className="font-semibold text-slate-800 dark:text-zinc-200">
+                        Lot #{rp.lot_number}: <strong>{rp.player?.common_name ?? rp.player_id}</strong> ({rp.player?.position}) → SOLD to{' '}
+                        <strong>{wp?.club_name ?? 'Club'}</strong> for{' '}
+                        <span className="text-amber-600 dark:text-amber-300">{formatPrice(rp.price, { includeBaseWhenConverted: true })}</span>
+                      </p>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* Unsold Player Market & Controlled Re-Auction Round */}
+              {unsoldPlayers.length > 0 && (
+                <div className="space-y-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-amber-800 dark:text-amber-200">
+                      Unsold Player Market ({unsoldPlayers.length} available)
+                    </span>
+                    {room.host_user_id === userId && (
+                      <button
+                        type="button"
+                        disabled={selectedReauctionIds.length === 0}
+                        onClick={handleStartReauction}
+                        className="rounded-lg bg-amber-400 px-3 py-1 text-[11px] font-extrabold text-black disabled:opacity-40"
+                      >
+                        Launch Re-Auction ({selectedReauctionIds.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+                    {unsoldPlayers.map((up) => {
+                      const picked = selectedReauctionIds.includes(up.id);
+                      return (
+                        <button
+                          key={up.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedReauctionIds((prev) =>
+                              prev.includes(up.id) ? prev.filter((x) => x !== up.id) : [...prev, up.id],
+                            )
+                          }
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                            picked
+                              ? 'border-amber-500 bg-amber-400 text-black'
+                              : 'border-slate-900/10 bg-white/80 text-slate-700 dark:border-white/10 dark:bg-black/40 dark:text-zinc-200'
+                          }`}
+                        >
+                          {up.common_name} ({up.position}) · {formatPrice(up.base_auction_value)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {rankings.slice(0, 3).map((r) => {
                 const p = participants.find((x) => x.id === r.participant_id);
@@ -1080,17 +1528,19 @@ export default function LiveAuctionRoomPage() {
             </div>
           )}
 
-          {/* Inspected Club Roster */}
+          {/* Inspected Club Vault Roster */}
           {inspectedSlot && (
             <div className="rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
-                  {inspectedSlot.club_name} Drafted Squad ({inspectedPurchases.length})
+                  {inspectedSlot.club_name} Vault ({inspectedPurchases.length})
                 </h3>
-                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300">€{inspectedSlot.budget_remaining}M left</span>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                  {formatPrice(inspectedSlot.budget_remaining)} left
+                </span>
               </div>
               {inspectedPurchases.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-zinc-500">No players drafted yet.</p>
+                <p className="text-xs text-slate-500 dark:text-zinc-500">No players purchased in this club vault yet.</p>
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2">
                   {inspectedPurchases.map(
@@ -1103,88 +1553,162 @@ export default function LiveAuctionRoomPage() {
           )}
         </div>
 
-        {/* Right: Bid Ledger & Chat */}
+        {/* Right: LIVE BID ACTIVITY, Timeline, Chat & Fairness Monitor */}
         <div className="flex flex-col gap-4 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
-            <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
-              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              Live Bid History
-            </h2>
-            {bids.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-zinc-500">Waiting for opening bid on this lot...</p>
-            ) : (
-              <div className="space-y-1.5">
-                {bids.slice(0, 8).map((b, idx) => {
-                  const bidder = participants.find((p) => p.id === b.participant_id);
-                  const prevBid = bids[idx + 1]?.amount ?? null;
-                  const timeStr = new Date(b.created_at).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  });
-                  return (
-                    <div
-                      key={b.id}
-                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-xs ${
-                        idx === 0
-                          ? 'border border-amber-400/40 bg-amber-400/10 font-bold'
-                          : 'bg-slate-50 dark:bg-black/35'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <span className="block truncate text-slate-800 dark:text-zinc-200">
-                          {bidder?.club_name ?? 'Manager'} {b.is_auto_bid && <span className="text-[10px] text-sky-500">(Auto)</span>}
-                        </span>
-                        <span className="block text-[10px] text-slate-400 dark:text-zinc-500">
-                          {timeStr} · {prevBid !== null ? `Prev €${prevBid}M` : `Opening €${startBid}M`}
-                        </span>
-                      </div>
-                      <span className="shrink-0 font-mono font-extrabold text-amber-600 dark:text-amber-300">€{b.amount}M</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+          <div className="flex gap-1 rounded-xl border border-slate-900/10 bg-white p-1 text-xs font-bold dark:border-white/10 dark:bg-[#0d111a]">
+            {[
+              { id: 'bids', label: 'Live Bid Activity' },
+              { id: 'timeline', label: 'Timeline & Chat' },
+              { id: 'fairness', label: 'Fairness Monitor' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setRightTab(t.id as typeof rightTab)}
+                className={`flex-1 rounded-lg py-1.5 transition ${
+                  rightTab === t.id ? 'bg-amber-400 text-black' : 'text-slate-600 dark:text-zinc-400'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
-          <div className="flex h-[430px] flex-col rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
-            <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
-              Live Activity &amp; Manager Chat
-            </h2>
-            <div className="flex-1 space-y-2 overflow-y-auto pr-1">
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs ${
-                    m.message_type === 'sold'
-                      ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
-                      : m.message_type === 'unsold'
-                        ? 'border border-slate-400/30 bg-slate-200/50 text-slate-700 dark:bg-zinc-500/10 dark:text-zinc-300'
-                        : m.message_type === 'bid'
-                          ? 'bg-amber-500/10 text-amber-900 dark:text-amber-200/90'
-                          : m.message_type === 'system'
-                            ? 'bg-sky-500/10 text-sky-800 dark:text-sky-200'
-                            : 'bg-slate-100 text-slate-900 dark:bg-black/40 dark:text-zinc-200'
-                  }`}
-                >
-                  <span className="font-bold">{m.sender_name}: </span>
-                  <span>{m.content}</span>
+          {rightTab === 'bids' && (
+            <div className="space-y-3 rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                  Live Bid Activity ({filteredAllBids.length})
+                </h2>
+                <div className="relative">
+                  <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
+                  <input
+                    type="text"
+                    value={bidSearch}
+                    onChange={(e) => setBidSearch(e.target.value)}
+                    placeholder="Filter bids..."
+                    className="w-32 rounded-lg border border-slate-200 bg-slate-50 py-1 pl-6 pr-2 text-[11px] text-slate-900 outline-none dark:border-white/10 dark:bg-black/40 dark:text-white"
+                  />
                 </div>
-              ))}
+              </div>
+              {filteredAllBids.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-zinc-500">Waiting for opening bid on this lot...</p>
+              ) : (
+                <div className="max-h-[430px] space-y-1.5 overflow-y-auto pr-1">
+                  {filteredAllBids.map((b, idx) => {
+                    const bidder = participants.find((p) => p.id === b.participant_id);
+                    const isMine = myParticipant?.id === b.participant_id;
+                    const timeStr = new Date(b.created_at).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    });
+                    return (
+                      <div
+                        key={b.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                          isMine
+                            ? 'border-emerald-500/60 bg-emerald-500/15 font-bold'
+                            : idx === 0
+                              ? 'border-amber-400/50 bg-amber-400/10 font-bold'
+                              : 'border-slate-200 bg-slate-50 dark:border-white/5 dark:bg-black/35'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-slate-900 dark:text-white">
+                            {bidder?.is_ai ? bidder.ai_personality : bidder?.manager_name ?? 'Manager'} →{' '}
+                            <span className="text-amber-700 dark:text-amber-300">{bidder?.club_name ?? 'Club'}</span>
+                            {isMine && (
+                              <span className="ml-1.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black text-black">
+                                YOU
+                              </span>
+                            )}
+                            {b.is_auto_bid && <span className="ml-1 text-[10px] text-sky-500">(Auto)</span>}
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                            {timeStr} · {b.player_id}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono font-extrabold text-amber-600 dark:text-amber-300">
+                          {formatPrice(b.amount)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-            <form onSubmit={sendChat} className="mt-3 flex gap-2 border-t border-slate-900/10 pt-3 dark:border-white/10">
-              <input
-                type="text"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Message managers..."
-                className="flex-1 rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
-              />
-              <button type="submit" className="rounded-xl bg-amber-400 px-3 py-2 text-black" aria-label="Send message">
-                <Send className="h-4 w-4" />
-              </button>
-            </form>
-          </div>
+          )}
+
+          {rightTab === 'timeline' && (
+            <div className="flex h-[480px] flex-col rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+              <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                Chronological Timeline &amp; Manager Chat
+              </h2>
+              <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs ${
+                      m.message_type === 'sold'
+                        ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                        : m.message_type === 'unsold'
+                          ? 'border border-slate-400/30 bg-slate-200/50 text-slate-700 dark:bg-zinc-500/10 dark:text-zinc-300'
+                          : m.message_type === 'bid'
+                            ? 'bg-amber-500/10 text-amber-900 dark:text-amber-200/90'
+                            : m.message_type === 'system'
+                              ? 'bg-sky-500/10 text-sky-800 dark:text-sky-200'
+                              : 'bg-slate-100 text-slate-900 dark:bg-black/40 dark:text-zinc-200'
+                    }`}
+                  >
+                    <span className="font-bold">{m.sender_name}: </span>
+                    <span>{m.content}</span>
+                  </div>
+                ))}
+              </div>
+              <form onSubmit={sendChat} className="mt-3 flex gap-2 border-t border-slate-900/10 pt-3 dark:border-white/10">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Message managers..."
+                  className="flex-1 rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
+                />
+                <button type="submit" className="rounded-xl bg-amber-400 px-3 py-2 text-black" aria-label="Send message">
+                  <Send className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
+          )}
+
+          {rightTab === 'fairness' && (
+            <div className="space-y-3 rounded-2xl border border-slate-900/10 bg-white/95 p-4 text-xs shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+              <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                <ShieldAlert className="h-4 w-4" />
+                Auction Fairness &amp; Concurrency Guard
+              </h2>
+              <p className="text-slate-600 dark:text-zinc-400">
+                Every bid is locked via Postgres row-level <code className="text-amber-500">FOR UPDATE</code> transactions to block double purchases, self-outbidding, stale lot bids, and negative budgets.
+              </p>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-black/40">
+                <p className="font-bold text-slate-900 dark:text-white">
+                  Flagged Suspicious / Throttled Attempts: {(room.fairness_flags ?? []).length}
+                </p>
+                {(room.fairness_flags ?? []).length === 0 ? (
+                  <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-300">Clean auction room — zero anomalies detected.</p>
+                ) : (
+                  <ul className="mt-1.5 space-y-1 text-[11px] text-rose-600 dark:text-rose-300">
+                    {(room.fairness_flags ?? []).slice(-6).map((f, idx) => (
+                      <li key={idx}>
+                        {new Date(f.at).toLocaleTimeString()} · {f.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1193,13 +1717,16 @@ export default function LiveAuctionRoomPage() {
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#07090d]/95 p-3 backdrop-blur-xl lg:hidden">
           <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
             <div className="text-xs text-white">
-              <span className="block font-mono text-amber-300 font-black">€{hasLeader ? currentHigh : startBid}M</span>
-              <span className="text-[10px] text-zinc-400">Rem: €{myParticipant.budget_remaining}M · {secondsLeft}s</span>
+              <span className="block font-mono font-black text-amber-300">{formatPrice(hasLeader ? currentHigh : startBid)}</span>
+              <span className="text-[10px] text-zinc-400">
+                Rem: {formatPrice(myParticipant.budget_remaining)} · {secondsLeft}s
+              </span>
             </div>
             <div className="flex gap-1.5">
               {[1, 5, 10, 25].map((d) => {
                 const amt = hasLeader ? currentHigh + d : startBid + (d === 1 ? 0 : d);
-                const dis = bidding || amt < minNextBid || room.highest_bidder_slot_id === myParticipant.id || myParticipant.budget_remaining < amt;
+                const dis =
+                  bidSubmitting || amt < minNextBid || room.highest_bidder_slot_id === myParticipant.id || myParticipant.budget_remaining < amt;
                 return (
                   <button
                     key={d}
@@ -1221,9 +1748,7 @@ export default function LiveAuctionRoomPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6">
           <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-amber-500/35 bg-white p-4 shadow-2xl dark:bg-[#090d16]">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-black text-slate-900 dark:text-white">
-                Switch Club by Division
-              </h3>
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Switch Club by Division</h3>
               <button
                 type="button"
                 onClick={() => setShowClubModal(false)}
