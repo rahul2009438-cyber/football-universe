@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  Ban,
+  BarChart3,
   Bell,
   Bot,
   BrainCircuit,
@@ -16,12 +18,15 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  Download,
   Eye,
+  Flame,
   Gavel,
   Hammer,
   History,
   LayoutGrid,
   Palette,
+  Pause,
   Play,
   RefreshCw,
   RotateCcw,
@@ -30,6 +35,7 @@ import {
   Settings2,
   ShieldAlert,
   Sparkles,
+  Star,
   Trophy,
   User,
   Users,
@@ -43,7 +49,7 @@ import { ClubCrest } from '@/components/ClubCrest';
 import { DivisionClubPicker } from '@/components/DivisionClubPicker';
 import { PlayerCard } from '@/components/PlayerCard';
 import { useThemeArt } from '@/components/ThemeArtProvider';
-import { QUICK_BID_DELTAS } from '@/lib/constants';
+import { POOL_MODE_META, QUICK_BID_DELTAS } from '@/lib/constants';
 import { playBidSound, playOutbidSound, playSoldSound, playUnsoldSound } from '@/lib/sound-engine';
 import { createClient } from '@/lib/supabase/client';
 import type {
@@ -96,6 +102,7 @@ export default function LiveAuctionRoomPage() {
   const [rankings, setRankings] = useState<RankingEntry[]>([]);
   const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
   const [unsoldPlayers, setUnsoldPlayers] = useState<Player[]>([]);
+  const [queuePreviewPlayers, setQueuePreviewPlayers] = useState<Player[]>([]);
   const [myParticipant, setMyParticipant] = useState<RoomParticipant | null>(null);
   const [clubs, setClubs] = useState<Club[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
@@ -116,7 +123,7 @@ export default function LiveAuctionRoomPage() {
   const [justAcceptedLotId, setJustAcceptedLotId] = useState<string | null>(null);
   const [showTrackerDrawer, setShowTrackerDrawer] = useState(true);
   const [showWatchlistDrawer, setShowWatchlistDrawer] = useState(false);
-  const [rightTab, setRightTab] = useState<'bids' | 'timeline' | 'fairness'>('bids');
+  const [rightTab, setRightTab] = useState<'bids' | 'timeline' | 'stats' | 'fairness'>('bids');
   const [bidSearch, setBidSearch] = useState('');
   const [aiCommentary, setAiCommentary] = useState<string | null>(null);
   const [pricePulse, setPricePulse] = useState(false);
@@ -171,6 +178,7 @@ export default function LiveAuctionRoomPage() {
       setRankings(data.rankings ?? []);
       setCurrentPlayer(data.currentPlayer ?? null);
       setUnsoldPlayers(data.unsoldPlayers ?? []);
+      setQueuePreviewPlayers(data.queuePreviewPlayers ?? []);
       setMyParticipant(data.myParticipant ?? null);
       if (data.myParticipant?.auto_bid_max && !autoBidInput) {
         setAutoBidInput(String(data.myParticipant.auto_bid_max));
@@ -332,6 +340,12 @@ export default function LiveAuctionRoomPage() {
   const roomStatus = room?.status ?? null;
 
   useEffect(() => {
+    if (roomStatus === 'paused') {
+      const pausedPoll = setInterval(() => {
+        fetchState();
+      }, 2500);
+      return () => clearInterval(pausedPoll);
+    }
     if (roomStatus !== 'live') return;
 
     const timer = setInterval(() => {
@@ -433,6 +447,129 @@ export default function LiveAuctionRoomPage() {
     await fetchState();
   }
 
+  async function handlePauseAuction() {
+    const res = await fetch(`/api/rooms/${roomCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'pause' }),
+    });
+    const d = await res.json();
+    if (!res.ok) setError(d.error || 'Could not pause auction');
+    await fetchState();
+  }
+
+  async function handleResumeAuction() {
+    const res = await fetch(`/api/rooms/${roomCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'resume' }),
+    });
+    const d = await res.json();
+    if (!res.ok) setError(d.error || 'Could not resume auction');
+    await fetchState();
+  }
+
+  async function handleMoveQueueItem(idx: number, dir: -1 | 1) {
+    if (!room?.player_queue) return;
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= room.player_queue.length) return;
+    const arr = [...room.player_queue];
+    [arr[idx], arr[nextIdx]] = [arr[nextIdx], arr[idx]];
+    const res = await fetch(`/api/rooms/${roomCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'update_queue', player_queue: arr }),
+    });
+    if (!res.ok) {
+      const d = await res.json();
+      setError(d.error || 'Could not update queue');
+    }
+    await fetchState();
+  }
+
+  async function handleToggleFeatured(playerId: string) {
+    const res = await fetch(`/api/rooms/${roomCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'toggle_featured', player_id: playerId }),
+    });
+    if (!res.ok) {
+      const d = await res.json();
+      setError(d.error || 'Could not mark featured lot');
+    }
+    await fetchState();
+  }
+
+  async function handleToggleMuteParticipant(participantId: string) {
+    const res = await fetch(`/api/rooms/${roomCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'mute_participant', participant_id: participantId }),
+    });
+    if (!res.ok) {
+      const d = await res.json();
+      setError(d.error || 'Could not update chat mute');
+    }
+    await fetchState();
+  }
+
+  async function handleReactMessage(messageId: string, emoji: '🔥' | '👏' | '⚡' | '💎') {
+    await fetch(`/api/rooms/${roomCode}/chat`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message_id: messageId, emoji }),
+    });
+    await fetchState();
+  }
+
+  function exportPurchaseCardPng(player: Player, buyerClubName: string, priceEurM: number) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 760;
+    canvas.height = 420;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const grad = ctx.createLinearGradient(0, 0, 760, 420);
+    grad.addColorStop(0, '#090d16');
+    grad.addColorStop(0.55, '#111c2d');
+    grad.addColorStop(1, '#061512');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 760, 420);
+
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(18, 18, 724, 384);
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(`FOOTBALL UNIVERSE 4.0 · OFFICIAL AUCTION SIGNING · ROOM ${roomCode}`, 44, 58);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 38px sans-serif';
+    ctx.fillText(player.common_name, 44, 130);
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(`${player.position} · ${player.nationality} · ${player.club_name}`, 44, 170);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(`Signed by ${buyerClubName} · Category: ${player.card_category}`, 44, 225);
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = '900 34px sans-serif';
+    ctx.fillText(`Final Fee: ${formatPrice(priceEurM)} (€${priceEurM}M)`, 44, 295);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '13px sans-serif';
+    ctx.fillText('Zero Player OVR · Verified Server-Authoritative Auction Record', 44, 365);
+
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `signing-${player.common_name.toLowerCase().replace(/\s+/g, '-')}-${roomCode}.png`;
+    a.click();
+  }
+
   async function handleStartReauction() {
     if (selectedReauctionIds.length === 0) return;
     userInteractedRef.current = true;
@@ -515,12 +652,17 @@ export default function LiveAuctionRoomPage() {
   async function sendChat(e: React.FormEvent) {
     e.preventDefault();
     if (!chatInput.trim()) return;
-    await fetch(`/api/rooms/${roomCode}/chat`, {
+    const res = await fetch(`/api/rooms/${roomCode}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content: chatInput }),
     });
-    setChatInput('');
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || 'Could not send chat message');
+    } else {
+      setChatInput('');
+    }
     await fetchState();
   }
 
@@ -840,6 +982,28 @@ export default function LiveAuctionRoomPage() {
             >
               <Play className="h-3.5 w-3.5" />
               Launch Auction
+            </button>
+          )}
+
+          {room.status === 'live' && room.host_user_id === userId && (
+            <button
+              type="button"
+              onClick={handlePauseAuction}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/20 px-3.5 py-2 text-xs font-extrabold text-amber-800 dark:text-amber-200 hover:brightness-110"
+            >
+              <Pause className="h-3.5 w-3.5" />
+              Pause
+            </button>
+          )}
+
+          {room.status === 'paused' && room.host_user_id === userId && (
+            <button
+              type="button"
+              onClick={handleResumeAuction}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-3.5 py-2 text-xs font-extrabold text-black hover:brightness-110"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Resume
             </button>
           )}
 
@@ -1171,10 +1335,100 @@ export default function LiveAuctionRoomPage() {
                 <div className="rounded-xl border border-slate-900/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-black/35">
                   <p className="text-slate-500 dark:text-zinc-400">Pool &amp; Timer</p>
                   <p className="mt-0.5 font-extrabold text-slate-900 dark:text-white">
-                    {room.config.player_pool_size} lots · {room.config.countdown_seconds}s
+                    {room.player_queue.length || room.config.player_pool_size} lots · {room.config.countdown_seconds}s
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-300">
+                    {POOL_MODE_META[room.config.pool_mode ?? 'classic_random']?.label ?? 'Classic Random'}
                   </p>
                 </div>
               </div>
+
+              {/* Auction Draft Room & Host Queue Manager */}
+              {queuePreviewPlayers.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <p className="font-extrabold text-slate-900 dark:text-amber-200">
+                      Auction Draft Room Queue ({queuePreviewPlayers.length} verified lots · Same sequence for all 10 clubs)
+                    </p>
+                  </div>
+                  <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                    {queuePreviewPlayers.slice(0, 20).map((qp, idx) => {
+                      const isFeatured = (room.featured_player_ids ?? []).includes(qp.id);
+                      return (
+                        <div
+                          key={qp.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-900/10 bg-white/85 px-2.5 py-1.5 dark:border-white/10 dark:bg-black/45"
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span className="font-mono text-[10px] text-slate-400">#{idx + 1}</span>
+                            <span className="truncate font-bold text-slate-900 dark:text-white">{qp.common_name}</span>
+                            <span className="text-[10px] text-slate-500">{qp.position}</span>
+                            {isFeatured && (
+                              <span className="rounded bg-amber-400/25 px-1.5 py-0.5 text-[9px] font-black text-amber-700 dark:text-amber-300">
+                                ★ FEATURED
+                              </span>
+                            )}
+                          </div>
+                          {room.host_user_id === userId && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleFeatured(qp.id)}
+                                title="Toggle Featured Lot"
+                                className={`rounded p-1 ${isFeatured ? 'text-amber-500' : 'text-slate-400 hover:text-amber-400'}`}
+                              >
+                                <Star className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveQueueItem(idx, -1)}
+                                className="rounded p-0.5 text-slate-500 hover:text-white disabled:opacity-30"
+                                title="Move up"
+                              >
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx >= queuePreviewPlayers.length - 1}
+                                onClick={() => handleMoveQueueItem(idx, 1)}
+                                className="rounded p-0.5 text-slate-500 hover:text-white disabled:opacity-30"
+                                title="Move down"
+                              >
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {room.status === 'paused' && (
+            <div className="space-y-4 rounded-2xl border-2 border-amber-400/50 bg-amber-500/10 p-6 text-center shadow-xl">
+              <Pause className="mx-auto h-10 w-10 text-amber-400" />
+              <h2 className="text-xl font-black text-slate-900 dark:text-white">Auction Paused by Room Host</h2>
+              <p className="text-xs text-slate-600 dark:text-zinc-300">
+                Current lot ({currentPlayer?.common_name ?? `#${room.current_queue_index + 1}`}) is frozen cleanly with{' '}
+                <strong>{room.paused_remaining_seconds ?? 15}s</strong> remaining on the clock.
+              </p>
+              {room.host_user_id === userId ? (
+                <button
+                  type="button"
+                  onClick={handleResumeAuction}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-5 py-2.5 text-xs font-extrabold text-black"
+                >
+                  <Play className="h-4 w-4" /> Resume Live Auction
+                </button>
+              ) : (
+                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+                  Synchronized across all connected managers — waiting for host to resume...
+                </p>
+              )}
             </div>
           )}
 
@@ -1187,6 +1441,11 @@ export default function LiveAuctionRoomPage() {
                     Lot {room.current_queue_index + 1}/{room.player_queue.length}
                   </span>
                   <span>· {bids.length} bid(s)</span>
+                  {(room.featured_player_ids ?? []).includes(currentPlayer.id) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-black text-amber-600 dark:text-amber-300">
+                      <Star className="h-3 w-3" /> FEATURED LOT
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black tracking-wider ${badgeCfg.cls}`}>
@@ -1295,7 +1554,7 @@ export default function LiveAuctionRoomPage() {
                 </div>
               )}
 
-              {/* Personal Auction Intelligence + Budget Warning */}
+              {/* Personal Auction Intelligence + Strategy Reserve */}
               {auctionAdvice && (
                 <div
                   className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
@@ -1307,7 +1566,14 @@ export default function LiveAuctionRoomPage() {
                   }`}
                 >
                   <BrainCircuit className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{auctionAdvice.text}</span>
+                  <div>
+                    <p>{auctionAdvice.text}</p>
+                    {myParticipant && myMissingPositions.length > 0 && (
+                      <p className="mt-1 text-[10px] opacity-85">
+                        Strategy Reserve: keep funds for {myMissingPositions.map((m) => `${m.need - m.have} ${m.pos}`).join(', ')} starters.
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1553,7 +1819,24 @@ export default function LiveAuctionRoomPage() {
                 <div className="grid gap-2 sm:grid-cols-2">
                   {inspectedPurchases.map(
                     (pur) =>
-                      pur.player && <PlayerCard key={pur.id} player={pur.player} compact pricePaid={pur.price} />,
+                      pur.player && (
+                        <PlayerCard
+                          key={pur.id}
+                          player={pur.player}
+                          compact
+                          pricePaid={pur.price}
+                          actionSlot={
+                            <button
+                              type="button"
+                              onClick={() => exportPurchaseCardPng(pur.player!, inspectedSlot.club_name, pur.price)}
+                              title="Download Shareable Signing Graphic"
+                              className="rounded-lg border border-amber-400/40 bg-amber-400/15 p-1.5 text-amber-300 hover:bg-amber-400/30"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </button>
+                          }
+                        />
+                      ),
                   )}
                 </div>
               )}
@@ -1563,11 +1846,12 @@ export default function LiveAuctionRoomPage() {
 
         {/* Right: LIVE BID ACTIVITY, Timeline, Chat & Fairness Monitor */}
         <div className="flex flex-col gap-4 lg:col-span-4">
-          <div className="flex gap-1 rounded-xl border border-slate-900/10 bg-white p-1 text-xs font-bold dark:border-white/10 dark:bg-[#0d111a]">
+          <div className="flex gap-1 rounded-xl border border-slate-900/10 bg-white p-1 text-[11px] font-bold dark:border-white/10 dark:bg-[#0d111a]">
             {[
-              { id: 'bids', label: 'Live Bid Activity' },
-              { id: 'timeline', label: 'Timeline & Chat' },
-              { id: 'fairness', label: 'Fairness Monitor' },
+              { id: 'bids', label: 'Live Bids' },
+              { id: 'timeline', label: 'Chat' },
+              { id: 'stats', label: 'Stats & Heat' },
+              { id: 'fairness', label: 'Fairness' },
             ].map((t) => (
               <button
                 key={t.id}
@@ -1650,10 +1934,39 @@ export default function LiveAuctionRoomPage() {
           )}
 
           {rightTab === 'timeline' && (
-            <div className="flex h-[480px] flex-col rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
-              <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
-                Chronological Timeline &amp; Manager Chat
-              </h2>
+            <div className="flex h-[500px] flex-col rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                  Timeline &amp; Room Chat
+                </h2>
+                {room.host_user_id === userId && (
+                  <span className="text-[10px] text-slate-500">Host Moderation ON</span>
+                )}
+              </div>
+              {room.host_user_id === userId && participants.some((p) => !p.is_ai && p.user_id !== userId) && (
+                <div className="mb-2 flex flex-wrap gap-1 border-b border-slate-200 pb-2 dark:border-white/10">
+                  {participants
+                    .filter((p) => !p.is_ai && p.user_id !== userId)
+                    .map((hp) => {
+                      const isMuted = (room.muted_participant_ids ?? []).includes(hp.id);
+                      return (
+                        <button
+                          key={hp.id}
+                          type="button"
+                          onClick={() => handleToggleMuteParticipant(hp.id)}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                            isMuted
+                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-500'
+                              : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'
+                          }`}
+                        >
+                          <Ban className="h-2.5 w-2.5" />
+                          {isMuted ? `Unmute ${hp.manager_name}` : `Mute ${hp.manager_name}`}
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
               <div className="flex-1 space-y-2 overflow-y-auto pr-1">
                 {messages.map((m) => (
                   <div
@@ -1670,8 +1983,32 @@ export default function LiveAuctionRoomPage() {
                               : 'bg-slate-100 text-slate-900 dark:bg-black/40 dark:text-zinc-200'
                     }`}
                   >
-                    <span className="font-bold">{m.sender_name}: </span>
-                    <span>{m.content}</span>
+                    <div>
+                      <span className="font-bold">{m.sender_name}: </span>
+                      <span>{m.content}</span>
+                    </div>
+                    {m.message_type === 'chat' && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {(['🔥', '👏', '⚡', '💎'] as const).map((emoji) => {
+                          const cnt = m.reactions?.[emoji]?.length ?? 0;
+                          const reacted = Boolean(userId && m.reactions?.[emoji]?.includes(userId));
+                          return (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => handleReactMessage(m.id, emoji)}
+                              className={`rounded px-1.5 py-0.5 text-[10px] border ${
+                                reacted
+                                  ? 'border-amber-400 bg-amber-400/20 font-bold'
+                                  : 'border-slate-300/60 bg-white/60 dark:border-white/10 dark:bg-black/30'
+                              }`}
+                            >
+                              {emoji} {cnt > 0 ? cnt : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1680,13 +2017,99 @@ export default function LiveAuctionRoomPage() {
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Message managers..."
-                  className="flex-1 rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
+                  disabled={Boolean(myParticipant && (room.muted_participant_ids ?? []).includes(myParticipant.id))}
+                  placeholder={
+                    myParticipant && (room.muted_participant_ids ?? []).includes(myParticipant.id)
+                      ? 'You are muted in chat by host'
+                      : 'Message managers...'
+                  }
+                  className="flex-1 rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 disabled:opacity-50 dark:border-white/10 dark:bg-black/50 dark:text-white"
                 />
                 <button type="submit" className="rounded-xl bg-amber-400 px-3 py-2 text-black" aria-label="Send message">
                   <Send className="h-4 w-4" />
                 </button>
               </form>
+            </div>
+          )}
+
+          {rightTab === 'stats' && (
+            <div className="space-y-3 rounded-2xl border border-slate-900/10 bg-white/95 p-4 text-xs shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+              <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                <BarChart3 className="h-4 w-4" />
+                Auction Statistics &amp; Bid Heatmap
+              </h2>
+              {(() => {
+                const totalBids = allBids.length;
+                const soldCount = purchases.length;
+                const highestSale = purchases.reduce((max, p) => (p.price > max ? p.price : max), 0);
+                const avgPrice = soldCount > 0 ? Math.round(purchases.reduce((s, p) => s + p.price, 0) / soldCount) : 0;
+                const bidsByParticipant = new Map<string, number>();
+                const bidsByPlayer = new Map<string, number>();
+                for (const b of allBids) {
+                  bidsByParticipant.set(b.participant_id, (bidsByParticipant.get(b.participant_id) ?? 0) + 1);
+                  bidsByPlayer.set(b.player_id, (bidsByPlayer.get(b.player_id) ?? 0) + 1);
+                }
+                const topBidderEntry = [...bidsByParticipant.entries()].sort((a, b) => b[1] - a[1])[0];
+                const topBidder = topBidderEntry ? participants.find((p) => p.id === topBidderEntry[0]) : null;
+                const heatmapLots = [...bidsByPlayer.entries()]
+                  .sort((a, b) => b[1] - a[1])
+                  .slice(0, 6);
+                const maxHeat = heatmapLots[0]?.[1] ?? 1;
+
+                return (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-xl bg-slate-100 p-2.5 dark:bg-black/40">
+                        <span className="text-[10px] text-slate-500">Total Confirmed Bids</span>
+                        <p className="text-base font-black text-slate-900 dark:text-white">{totalBids}</p>
+                      </div>
+                      <div className="rounded-xl bg-slate-100 p-2.5 dark:bg-black/40">
+                        <span className="text-[10px] text-slate-500">Completed Sales</span>
+                        <p className="text-base font-black text-emerald-600 dark:text-emerald-400">{soldCount}</p>
+                      </div>
+                      <div className="rounded-xl bg-slate-100 p-2.5 dark:bg-black/40">
+                        <span className="text-[10px] text-slate-500">Highest Sale</span>
+                        <p className="text-base font-black text-amber-600 dark:text-amber-300">{formatPrice(highestSale)}</p>
+                      </div>
+                      <div className="rounded-xl bg-slate-100 p-2.5 dark:bg-black/40">
+                        <span className="text-[10px] text-slate-500">Avg Signing Fee</span>
+                        <p className="text-base font-black text-sky-600 dark:text-sky-300">{formatPrice(avgPrice)}</p>
+                      </div>
+                    </div>
+                    {topBidder && (
+                      <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-2.5">
+                        Most Active Bidder: <strong>{topBidder.club_name}</strong> ({topBidderEntry[1]} bids)
+                      </div>
+                    )}
+                    <div className="space-y-1.5 pt-1">
+                      <p className="flex items-center gap-1 text-[10px] font-bold uppercase text-rose-500">
+                        <Flame className="h-3.5 w-3.5" /> Most Contested Lots (Bid Heatmap)
+                      </p>
+                      {heatmapLots.length === 0 ? (
+                        <p className="text-[11px] text-slate-400">No lot activity yet.</p>
+                      ) : (
+                        heatmapLots.map(([pid, count]) => {
+                          const pName =
+                            purchases.find((pur) => pur.player_id === pid)?.player?.common_name ??
+                            (currentPlayer?.id === pid ? currentPlayer.common_name : pid);
+                          const pct = Math.max(15, Math.round((count / maxHeat) * 100));
+                          return (
+                            <div key={pid} className="space-y-0.5">
+                              <div className="flex justify-between text-[11px]">
+                                <span className="font-semibold text-slate-800 dark:text-zinc-200 truncate">{pName}</span>
+                                <span className="font-mono font-bold text-rose-500">{count} bids</span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                                <div className="h-full bg-gradient-to-r from-amber-400 to-rose-500" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           )}
 
