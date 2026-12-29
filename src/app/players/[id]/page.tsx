@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Award, ExternalLink, Shield, Sparkles } from 'lucide-react';
 import { ClubCrest } from '@/components/ClubCrest';
+import { CurrencyValue } from '@/components/CurrencyValue';
 import { PlayerProfileActions, PlayerProfilePortrait } from '@/components/PlayerProfileVisuals';
 import { CARD_CATEGORY_STYLES, POSITION_COLORS, isoToFlag } from '@/lib/constants';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -76,7 +77,18 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
               </div>
               <div className="rounded-xl border border-white/10 bg-black/35 p-3">
                 <p className="text-[10px] uppercase tracking-wider text-zinc-400">Market Base Value</p>
-                <p className="mt-0.5 text-sm font-extrabold text-amber-300">€{player.base_auction_value}M</p>
+                <p className="mt-0.5 text-sm font-extrabold text-amber-300">
+                  <CurrencyValue eurMillions={player.base_auction_value} includeBaseWhenConverted />
+                </p>
+                <p className="text-[10px] text-zinc-300">
+                  {player.base_auction_value <= 18
+                    ? 'Budget Friendly'
+                    : player.base_auction_value <= 42
+                      ? 'Fairly Priced'
+                      : player.base_auction_value <= 72
+                        ? 'Potentially Good Value'
+                        : 'Expensive'}
+                </p>
               </div>
               <div className="rounded-xl border border-white/10 bg-black/35 p-3">
                 <p className="text-[10px] uppercase tracking-wider text-zinc-400">Era / Age</p>
