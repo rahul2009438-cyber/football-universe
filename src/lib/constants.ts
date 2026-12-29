@@ -38,7 +38,7 @@ export const CARD_CATEGORY_STYLES: Record<
   },
   Icon: {
     border: 'border-yellow-200/75',
-    bg: 'from-zinc-900 via-stone-80 to-amber-950/80',
+    bg: 'from-zinc-900 via-stone-800 to-amber-950/80',
     badge: 'bg-yellow-200/20 text-yellow-100 border-yellow-200/50',
     glow: 'shadow-[0_0_32px_-4px_rgba(254,240,138,0.45)]',
     shimmer: 'from-yellow-100/25 via-transparent to-amber-200/15',
