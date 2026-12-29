@@ -21,7 +21,6 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
     const nowMs = Date.now();
     const endsMs = room.round_ends_at ? new Date(room.round_ends_at).getTime() : nowMs + 20000;
 
-    // 1. Settle lot if countdown expired
     if (nowMs >= endsMs) {
       const { data: settleRes, error: settleErr } = await admin.rpc('settle_current_lot', {
         p_room_id: room.id,
@@ -31,10 +30,8 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
         return NextResponse.json({ error: settleErr.message }, { status: 500 });
       }
 
-      // Reset auto_bid_max on all participants when moving to next lot
       await admin.from('room_participants').update({ auto_bid_max: null }).eq('room_id', room.id);
 
-      // Compute final rankings & awards if auction completed
       if (settleRes?.status === 'completed') {
         const [{ data: parts }, { data: purchases }] = await Promise.all([
           admin.from('room_participants').select('*').eq('room_id', room.id),
@@ -52,7 +49,6 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
       return NextResponse.json({ ok: true, action: 'settled', settleRes });
     }
 
-    // 2. Otherwise evaluate human auto-bids & smarter AI manager bids
     if (!room.current_player_id) {
       return NextResponse.json({ ok: true, action: 'idle' });
     }
@@ -81,7 +77,6 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
     const inc = Math.max(1, room.config?.bid_increment ?? 1);
     const nextBid = room.current_bid === 0 || !room.highest_bidder_slot_id ? startBid : room.current_bid + inc;
 
-    // 2a. Check human auto-bidder first (private max bid checked server-side only)
     const autoHuman = ((parts ?? []) as RoomParticipant[]).find(
       (p) =>
         !p.is_ai &&
@@ -102,7 +97,6 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
       return NextResponse.json({ ok: true, action: 'human_auto_bid', bidRes });
     }
 
-    // 2b. Evaluate all eligible AI strategists with explainable reasoning
     const aiParts = ((parts ?? []) as RoomParticipant[]).filter(
       (p) => p.is_ai && p.id !== room.highest_bidder_slot_id && p.budget_remaining >= nextBid,
     );
@@ -126,11 +120,20 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
 
     if (interested.length > 0) {
       const pick = interested[Math.random() < 0.78 || interested.length === 1 ? 0 : 1];
+      const stepBoost =
+        pick.surplus >= 40
+          ? Math.max(inc, 15)
+          : pick.surplus >= 18
+            ? Math.max(inc, 8)
+            : pick.surplus >= 8
+              ? Math.max(inc, 3)
+              : inc;
+      const smartAmount = Math.min(pick.ai.budget_remaining, pick.ceiling, nextBid + (stepBoost - inc));
       const { data: bidRes } = await admin.rpc('place_auction_bid', {
         p_room_id: room.id,
         p_participant_id: pick.ai.id,
         p_player_id: room.current_player_id,
-        p_amount: nextBid,
+        p_amount: Math.max(nextBid, smartAmount),
         p_is_auto: true,
       });
       return NextResponse.json({

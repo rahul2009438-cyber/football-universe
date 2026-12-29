@@ -3,29 +3,87 @@ import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
+const HexColor = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+
+const KitSlotSchema = z.object({
+  slot: z.enum(['home', 'away', 'third']),
+  primaryColor: HexColor,
+  secondaryColor: HexColor,
+  accentColor: HexColor,
+  collarColor: HexColor,
+  cuffColor: HexColor,
+  pattern: z.enum([
+    'solid',
+    'vertical_stripes',
+    'hoops',
+    'sash',
+    'halves',
+    'pinstripes',
+    'chevron',
+    'gradient',
+    'checkered',
+    'stripes',
+  ]),
+  collarStyle: z.enum(['crew', 'v_neck', 'polo', 'mandarin']),
+  sleeveStyle: z.enum(['solid', 'raglan', 'cuffed', 'striped']),
+  shortsColor: HexColor,
+  socksColor: HexColor,
+  squadNumber: z.number().int().min(1).max(99).default(10),
+  numberColor: HexColor,
+  backName: z.string().max(18).optional().default(''),
+  sponsorText: z.string().max(24).optional().default(''),
+  showCrest: z.boolean().default(true),
+});
+
+const KitPresetSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(48),
+  slot: z.enum(['home', 'away', 'third']),
+  config: KitSlotSchema,
+  updated_at: z.string(),
+});
+
 const ClubIdentitySchema = z.object({
   base_club_id: z.string().nullable().optional(),
   custom_name: z.string().min(2).max(60),
-  primary_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  secondary_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  accent_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+  primary_color: HexColor,
+  secondary_color: HexColor,
+  accent_color: HexColor,
   home_kit_pattern: z.enum(['stripes', 'sash', 'solid', 'halves', 'gradient']).default('stripes'),
   away_kit_pattern: z.enum(['stripes', 'sash', 'solid', 'halves', 'gradient']).default('sash'),
   third_kit_pattern: z.enum(['stripes', 'sash', 'solid', 'halves', 'gradient']).default('gradient'),
+  home_kit_config: KitSlotSchema.partial().optional(),
+  away_kit_config: KitSlotSchema.partial().optional(),
+  third_kit_config: KitSlotSchema.partial().optional(),
+  kit_presets: z.array(KitPresetSchema).max(24).optional(),
+  is_public: z.boolean().optional(),
   stadium_name: z.string().min(2).max(80).default('Universe Arena'),
   stadium_theme: z.string().min(2).max(40).default('floodlight-arena'),
   motto: z.string().max(100).default('Built for Glory'),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const { searchParams } = new URL(req.url);
+    const publicUserId = searchParams.get('user_id');
+
+    const admin = createAdminClient();
+    if (publicUserId) {
+      const { data } = await admin
+        .from('club_identities')
+        .select('*')
+        .eq('user_id', publicUserId)
+        .eq('is_public', true)
+        .maybeSingle();
+      return NextResponse.json({ identity: data ?? null });
+    }
+
     const supabase = await createServerSupabaseClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ identity: null });
 
-    const admin = createAdminClient();
     const { data } = await admin.from('club_identities').select('*').eq('user_id', user.id).maybeSingle();
     return NextResponse.json({ identity: data ?? null });
   } catch (err) {
@@ -40,7 +98,7 @@ export async function PUT(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      return NextResponse.json({ error: 'Please sign in to save your club identity' }, { status: 401 });
+      return NextResponse.json({ error: 'Please sign in to save your club identity and kits' }, { status: 401 });
     }
 
     const body = await req.json();
@@ -67,5 +125,51 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ identity: data });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to save club identity' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const supabase = await createServerSupabaseClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+
+    const { searchParams } = new URL(req.url);
+    const slot = searchParams.get('slot');
+    const presetId = searchParams.get('preset_id');
+
+    const admin = createAdminClient();
+    const { data: existing } = await admin.from('club_identities').select('*').eq('user_id', user.id).maybeSingle();
+    if (!existing) return NextResponse.json({ ok: true });
+
+    if (presetId) {
+      const nextPresets = Array.isArray(existing.kit_presets)
+        ? existing.kit_presets.filter((p: { id: string }) => p.id !== presetId)
+        : [];
+      const { data } = await admin
+        .from('club_identities')
+        .update({ kit_presets: nextPresets, updated_at: new Date().toISOString() })
+        .eq('user_id', user.id)
+        .select()
+        .single();
+      return NextResponse.json({ ok: true, identity: data });
+    }
+
+    if (slot === 'home' || slot === 'away' || slot === 'third') {
+      const col = `${slot}_kit_config`;
+      const { data } = await admin
+        .from('club_identities')
+        .update({ [col]: {}, updated_at: new Date().toISOString() })
+        .eq('user_id', user.id)
+        .select()
+        .single();
+      return NextResponse.json({ ok: true, identity: data });
+    }
+
+    return NextResponse.json({ error: 'Provide slot or preset_id to delete' }, { status: 400 });
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Delete kit failed' }, { status: 500 });
   }
 }

@@ -115,6 +115,20 @@ export interface RoomConfig {
   ai_personalities?: AIPersonality[];
 }
 
+export interface SettledLotSnapshot {
+  player_id: string;
+  player_name: string;
+  position: Position;
+  outcome: 'sold' | 'unsold';
+  winner_slot_id: string | null;
+  winner_club_id: string | null;
+  winner_club_name: string | null;
+  winner_manager_name: string | null;
+  price: number;
+  lot_number: number;
+  settled_at: string;
+}
+
 export interface AuctionRoom {
   id: string;
   room_code: string;
@@ -127,6 +141,9 @@ export interface AuctionRoom {
   lot_starting_bid: number;
   config: RoomConfig;
   player_queue: string[];
+  unsold_queue?: string[];
+  last_settled_lot?: SettledLotSnapshot | null;
+  fairness_flags?: { user_id?: string; reason: string; at: string }[];
   current_queue_index: number;
   current_player_id: string | null;
   current_bid: number;
@@ -205,6 +222,16 @@ export interface WatchlistItem {
 export interface SquadLineup {
   starters: Record<string, string | null>;
   bench: string[];
+  reserves?: string[];
+}
+
+export interface TacticalPreset {
+  id: string;
+  name: string;
+  formation: string;
+  tactical_style: string;
+  lineup: SquadLineup;
+  updated_at: string;
 }
 
 export interface SquadAnalysisReport {
@@ -246,7 +273,50 @@ export interface SquadRecord {
   formation: string;
   tactical_style: string;
   lineup: SquadLineup;
+  tactical_presets?: TacticalPreset[];
   ai_analysis: SquadAnalysisReport | null;
+  updated_at: string;
+}
+
+export type KitPattern =
+  | 'solid'
+  | 'vertical_stripes'
+  | 'hoops'
+  | 'sash'
+  | 'halves'
+  | 'pinstripes'
+  | 'chevron'
+  | 'gradient'
+  | 'checkered'
+  | 'stripes';
+
+export type CollarStyle = 'crew' | 'v_neck' | 'polo' | 'mandarin';
+export type SleeveStyle = 'solid' | 'raglan' | 'cuffed' | 'striped';
+
+export interface KitSlotConfig {
+  slot: 'home' | 'away' | 'third';
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  collarColor: string;
+  cuffColor: string;
+  pattern: KitPattern;
+  collarStyle: CollarStyle;
+  sleeveStyle: SleeveStyle;
+  shortsColor: string;
+  socksColor: string;
+  squadNumber: number;
+  numberColor: string;
+  backName?: string;
+  sponsorText?: string;
+  showCrest: boolean;
+}
+
+export interface KitPreset {
+  id: string;
+  name: string;
+  slot: 'home' | 'away' | 'third';
+  config: KitSlotConfig;
   updated_at: string;
 }
 
@@ -261,6 +331,11 @@ export interface ClubIdentity {
   home_kit_pattern: 'stripes' | 'sash' | 'solid' | 'halves' | 'gradient';
   away_kit_pattern: 'stripes' | 'sash' | 'solid' | 'halves' | 'gradient';
   third_kit_pattern: 'stripes' | 'sash' | 'solid' | 'halves' | 'gradient';
+  home_kit_config?: Partial<KitSlotConfig>;
+  away_kit_config?: Partial<KitSlotConfig>;
+  third_kit_config?: Partial<KitSlotConfig>;
+  kit_presets?: KitPreset[];
+  is_public?: boolean;
   stadium_name: string;
   stadium_theme: string;
   motto: string;

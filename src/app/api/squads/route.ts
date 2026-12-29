@@ -3,6 +3,19 @@ import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
+const TacticalPresetSchema = z.object({
+  id: z.string().min(1).max(60),
+  name: z.string().min(1).max(50),
+  formation: z.enum(['4-3-3', '4-4-2', '4-2-3-1', '3-5-2', '4-1-2-1-2']),
+  tactical_style: z.string().min(2).max(50),
+  lineup: z.object({
+    starters: z.record(z.string(), z.string().nullable()),
+    bench: z.array(z.string()),
+    reserves: z.array(z.string()).optional().default([]),
+  }),
+  updated_at: z.string(),
+});
+
 const SaveSquadSchema = z.object({
   room_id: z.string().uuid().nullable().optional(),
   participant_id: z.string().uuid().nullable().optional(),
@@ -12,7 +25,9 @@ const SaveSquadSchema = z.object({
   lineup: z.object({
     starters: z.record(z.string(), z.string().nullable()),
     bench: z.array(z.string()),
+    reserves: z.array(z.string()).optional().default([]),
   }),
+  tactical_presets: z.array(TacticalPresetSchema).max(16).optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -67,20 +82,60 @@ export async function PUT(req: NextRequest) {
     }
 
     const admin = createAdminClient();
+    const requestedIds = [
+      ...new Set(
+        [
+          ...Object.values(parsed.data.lineup.starters).filter(Boolean),
+          ...parsed.data.lineup.bench,
+          ...(parsed.data.lineup.reserves ?? []),
+        ].filter(Boolean) as string[],
+      ),
+    ];
 
-    // Enforce ownership if saving a room participant's squad
     if (parsed.data.participant_id) {
       const { data: part } = await admin
         .from('room_participants')
-        .select('user_id')
+        .select('id, user_id')
         .eq('id', parsed.data.participant_id)
         .maybeSingle();
       if (!part || part.user_id !== user.id) {
         return NextResponse.json({ error: 'You cannot modify another manager squad' }, { status: 403 });
       }
+      if (requestedIds.length > 0) {
+        const { data: ownedRows } = await admin
+          .from('purchases')
+          .select('player_id')
+          .eq('participant_id', part.id);
+        const ownedSet = new Set((ownedRows ?? []).map((r) => r.player_id));
+        const unauthorized = requestedIds.filter((id) => !ownedSet.has(id));
+        if (unauthorized.length > 0) {
+          return NextResponse.json(
+            {
+              error: `Ownership violation: ${unauthorized.length} player(s) have not been purchased by this club in this room.`,
+            },
+            { status: 403 },
+          );
+        }
+      }
+    } else if (requestedIds.length > 0) {
+      const { data: myParts } = await admin.from('room_participants').select('id').eq('user_id', user.id);
+      const myPartIds = (myParts ?? []).map((p) => p.id);
+      const { data: ownedRows } = myPartIds.length
+        ? await admin.from('purchases').select('player_id').in('participant_id', myPartIds)
+        : { data: [] };
+      const ownedSet = new Set((ownedRows ?? []).map((r) => r.player_id));
+      const unauthorized = requestedIds.filter((id) => !ownedSet.has(id));
+      if (unauthorized.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Ownership violation: only players purchased in your auction Club Vault can be placed in a squad.`,
+          },
+          { status: 403 },
+        );
+      }
     }
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       room_id: parsed.data.room_id ?? null,
       participant_id: parsed.data.participant_id ?? null,
       user_id: user.id,
@@ -90,6 +145,9 @@ export async function PUT(req: NextRequest) {
       lineup: parsed.data.lineup,
       updated_at: new Date().toISOString(),
     };
+    if (parsed.data.tactical_presets !== undefined) {
+      payload.tactical_presets = parsed.data.tactical_presets;
+    }
 
     if (payload.room_id && payload.participant_id) {
       const { data, error } = await admin

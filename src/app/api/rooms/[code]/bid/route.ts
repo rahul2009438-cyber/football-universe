@@ -9,6 +9,24 @@ const BidSchema = z.object({
   amount: z.number().int().min(1).max(10000),
 });
 
+async function recordFairnessFlag(
+  admin: ReturnType<typeof createAdminClient>,
+  roomId: string,
+  existingFlags: unknown,
+  reason: string,
+  userId: string,
+) {
+  try {
+    const arr = Array.isArray(existingFlags) ? [...existingFlags] : [];
+    arr.push({ user_id: userId, reason, at: new Date().toISOString() });
+    await admin
+      .from('auction_rooms')
+      .update({ fairness_flags: arr.slice(-25) })
+      .eq('id', roomId);
+  } catch {
+  }
+}
+
 export async function POST(req: NextRequest, context: { params: Promise<{ code: string }> }) {
   try {
     const { code } = await context.params;
@@ -20,18 +38,26 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
     if (!user) {
       return NextResponse.json({ error: 'Sign in required to place bids' }, { status: 401 });
     }
-    const rl = checkRateLimit(`bid:${user.id}:${roomCode}`, 45, 15_000);
-    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec, 'Bidding too rapidly — wait a second.');
+
+    const admin = createAdminClient();
+    const { data: room } = await admin
+      .from('auction_rooms')
+      .select('id, fairness_flags')
+      .eq('room_code', roomCode)
+      .maybeSingle();
+    if (!room) return NextResponse.json({ error: 'Room not found' }, { status: 404 });
+
+    const rl = checkRateLimit(`bid:${user.id}:${roomCode}`, 35, 15_000);
+    if (!rl.allowed) {
+      await recordFairnessFlag(admin, room.id, room.fairness_flags, 'Rapid-fire bid burst throttled', user.id);
+      return rateLimitResponse(rl.retryAfterSec, 'Bidding too rapidly — wait a second.');
+    }
 
     const body = await req.json();
     const parsed = BidSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid bid payload' }, { status: 400 });
     }
-
-    const admin = createAdminClient();
-    const { data: room } = await admin.from('auction_rooms').select('id').eq('room_code', roomCode).maybeSingle();
-    if (!room) return NextResponse.json({ error: 'Room not found' }, { status: 404 });
 
     const { data: participant } = await admin
       .from('room_participants')
@@ -57,10 +83,13 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
     }
 
     if (!rpcRes?.ok) {
-      return NextResponse.json({ error: rpcRes?.error ?? 'Bid rejected' }, { status: 409 });
+      if (String(rpcRes?.error ?? '').includes('budget')) {
+        await recordFairnessFlag(admin, room.id, room.fairness_flags, `Blocked over-budget bid attempt (€${parsed.data.amount}M)`, user.id);
+      }
+      return NextResponse.json({ error: rpcRes?.error ?? 'Bid rejected', status: 'BID_REJECTED' }, { status: 409 });
     }
 
-    return NextResponse.json(rpcRes);
+    return NextResponse.json({ ...rpcRes, status: 'BID_ACCEPTED' });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Bid failed' }, { status: 500 });
   }
