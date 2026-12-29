@@ -431,7 +431,7 @@ export default function LiveAuctionRoomPage() {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
         <p className="text-lg font-bold text-white">{error ?? 'Auction Room Not Found'}</p>
-        <Link href="/auction" className="mt-4 inline-block rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-black">
+        <Link href="/auction" className="mt-4 inline-block rounded-xl bg-amber-400 px-4 py-2 text-0s font-extrabold text-black">
           Back to Auction Lobby
         </Link>
       </div>
@@ -833,7 +833,7 @@ export default function LiveAuctionRoomPage() {
               </div>
 
               {/* Large Featured Center Card */}
-              <PlayerCard player={currentPlayer} featured />
+              <PlayerCard key={currentPlayer.id} player={currentPlayer} featured />
 
               {/* Private Watchlist Alert (only visible to owner) */}
               {currentWatchTarget && (
@@ -1005,18 +1005,186 @@ export default function LiveAuctionRoomPage() {
                 <button
                   type="button"
                   onClick={copyShareResult}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-200">
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-200"
+                >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? 'Results Copied' : 'ShaÉ”I•ÍÕ±ÑÌô(€€€€€€€€€€€€€€€€ð½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€ð½‘¥Øø((€€€€€€€€€€€€€ì¼¨A½ÍÐµ…ÕÑ¥½¸¡¥¡±¥¡ÑÌ€¨½ô(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰É¥…À´ÌÍ´éÉ¥µ½±Ì´Èˆø(€€€€€€€€€€€€€€€íÑ½ÁAÕÉ¡…Í”ü¹Á±…å•È€˜˜€ (€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰É½Õ¹‘•µá°‰½É‘•È‰½É‘•Èµ…µ‰•È´ÐÀÀ¼ÌÀ‰œµ…µ‰•È´ÐÀÀ¼ÄÀÀ´ÌÑ•áÐµáÌˆø(€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰™½¹Ðµ‰½±ÕÁÁ•É…Í”Ñ•áÐµ…µ‰•È´ÜÀÀ‘…É¬éÑ•áÐµ…µ‰•È´ÌÀÀˆù5½ÍÐáÁ•¹Í¥Ù”M¥¹¥¹œð½Àø(€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰µÐ´Ä™½¹Ðµ•áÑÉ…‰½±Ñ•áÐµÍ±…Ñ”´äÀÀ‘…É¬éÑ•áÐµÝ¡¥Ñ”ˆø(€€€€€€€€€€€€€€€€€€€€€íÑ½ÁAÕÉ¡…Í”¹Á±…å•È¹½µµ½¹}¹…µ•ôƒŠPƒŠ
-±íÑ½ÁAÕÉ¡…Í”¹ÁÉ¥•õ4(€€€€€€€€€€€€€€€€€€€€ð½Àø(€€€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€í‰•ÍÑ	…É…¥¸ü¹Á±…å•È€˜˜€ (€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰É½Õ¹‘•µá°‰½É‘•È‰½É‘•Èµ•µ•É…±´ÐÀÀ¼ÌÀ‰œµ•µ•É…±´ÔÀÀ¼ÄÀÀ´ÌÑ•áÐµáÌˆø(€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰™½¹Ðµ‰½±ÕÁÁ•É…Í”Ñ•áÐµ•µ•É…±´ÜÀÀ‘…É¬éÑ•áÐµ•µ•É…±´ÌÀÀˆù	•ÍÐY…±Õ”	…É…¥¸ð½Àø(€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰µÐ´Ä™½¹Ðµ•áÑÉ…‰½±Ñ•áÐµÍ±…Ñ”´äÀÀ‘…É¬éÑ•áÐµÝ¡¥Ñ”ˆø(€€€€€€€€€€€€€€€€€€€€€í‰•ÍÑ	…É…¥¸¹Á±…å•È¹½µµ½¹}¹…µ•ôƒŠPƒŠ
-±í‰•ÍÑ	…É…¥¸¹ÁÉ¥•õ4€¡	…Í”ƒŠ
-±í‰•ÍÑ	…É…¥¸¹Á±…å•È¹‰…Í•}…ÕÑ¥½¹}Ù…±Õ•õ4¤(€€€€€€€€€€€€€€€€€€€€ð½Àø(€€€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€ð½‘¥Øø((€€€€€€€€€€€€€íÉ…¹­¥¹Ì¹Í±¥” À°€Ì¤¹µ…À ¡È¤€ôøì(€€€€€€€€€€€€€€€½¹ÍÐÀ€ôÁ…ÉÑ¥¥Á…¹ÑÌ¹™¥¹ ¡à¤€ôøà¹¥€ôôôÈ¹Á…ÉÑ¥¥Á…¹Ñ}¥¤ì(€€€€€€€€€€€€€€€É•ÑÕÉ¸€ (€€€€€€€€€€€€€€€€€€ñ‘¥Ø­•äõíÈ¹¥‘ô±…ÍÍ9…µ”ô‰É½Õ¹‘•µá°‰½É‘•È‰½É‘•ÈµÍ±…Ñ”´äÀÀ¼ÄÀ‰œµÍ±…Ñ”´ÔÀÀ´Ì¸Ô‘…É¬é‰½É‘•ÈµÝ¡¥Ñ”¼ÄÀ‘…É¬é‰œµ‰±…¬¼ÐÀˆø(€€€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™±•à¥Ñ•µÌµ•¹Ñ•È©ÕÍÑ¥™äµ‰•ÑÝ••¸ˆø(€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰Ñ•áÐµÍ´™½¹Ðµ•áÑÉ…‰½±Ñ•áÐµÍ±…Ñ”´äÀÀ‘…É¬éÑ•áÐµÝ¡¥Ñ”ˆø(€€€€€€€€€€€€€€€€€€€€€€€€íÈ¹½Ù•É…±±}É…¹­ôƒ
-ÜíÀü¹±Õ‰}¹…µ•ô(€€€€€€€€€€€€€€€€€€€€€€ð½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰Ñ•áÐµáÌ™½¹Ðµ‰½±Ñ•áÐµ…µ‰•È´ØÀÀ‘…É¬éÑ•áÐµ…µ‰•È´ÌÀÀˆù	…±…¹”%¹‘•àíÈ¹µ•ÑÉ¥Ì¹½µÁ½Í¥Ñ•}¥¹‘•áôð½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰µÐ´ÄÑ•áÐµáÌÑ•áÐµÍ±…Ñ”´ØÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÐÀÀˆùíÈ¹•áÁ±…¹…Ñ¥½¹ôð½Àø(€€€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€€€¤ì(€€€€€€€€€€€€€ô¥ô(€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€¥ô((€€€€€€€€€ì¼¨%¹ÍÁ•Ñ•±ÕˆI½ÍÑ•È€¨½ô(€€€€€€€€€í¥¹ÍÁ•Ñ•‘M±½Ð€˜˜€ (€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰É½Õ¹‘•´Éá°‰½É‘•È‰½É‘•ÈµÍ±…Ñ”´äÀÀ¼ÄÀ‰œµÝ¡¥Ñ”¼äÔÀ´ÐÍ¡…‘½ÜµÍ´‘…É¬é‰½É‘•ÈµÝ¡¥Ñ”¼ÄÀ‘…É¬é‰œµlŒÁÄÄÅ…t¼äÀˆø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰µˆ´Ì™±•à¥Ñ•µÌµ•¹Ñ•È©ÕÍÑ¥™äµ‰•ÑÝ••¸ˆø(€€€€€€€€€€€€€€€€ñ Ì±…ÍÍ9…µ”ô‰Ñ•áÐµáÌ™½¹Ðµ•áÑÉ…‰½±ÕÁÁ•É…Í”ÑÉ…­¥¹œµÝ¥‘•ÈÑ•áÐµÍ±…Ñ”´ÜÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÌÀÀˆø(€€€€€€€€€€€€€€€€€í¥¹ÍÁ•Ñ•‘M±½Ð¹±Õ‰}¹…µ•ôÉ…™Ñ•MÅÕ…€¡í¥¹ÍÁ•Ñ•‘AÕÉ¡…Í•Ì¹±•¹Ñ¡ô¤(€€€€€€€€€€€€€€€€ð½ Ìø(€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰Ñ•áÐµáÌ™½¹Ðµ‰½±Ñ•áÐµ•µ•É…±´ØÀÀ‘…É¬éÑ•áÐµ•µ•É…±´ÌÀÀˆûŠ
-±í¥¹ÍÁ•Ñ•‘M±½Ð¹‰Õ‘•Ñ}É•µ…¥¹¥¹õ4±•™Ðð½ÍÁ…¸ø(€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€í¥¹ÍÁ•Ñ•‘AÕÉ¡…Í•Ì¹±•¹Ñ €ôôô€À€ü€ (€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Ñ•áÐµáÌÑ•áÐµÍ±…Ñ”´ÔÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÔÀÀˆù9¼Á±…å•ÉÌ‘É…™Ñ•å•Ð¸ð½Àø(€€€€€€€€€€€€€€¤€è€ (€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰É¥…À´ÈÍ´éÉ¥µ½±Ì´Èˆø(€€€€€€€€€€€€€€€€€í¥¹ÍÁ•Ñ•‘AÕÉ¡…Í•Ì¹µ…À (€€€€€€€€€€€€€€€€€€€€¡ÁÕÈ¤€ôø(€€€€€€€€€€€€€€€€€€€€€ÁÕÈ¹Á±…å•È€˜˜€ñA±…å•É…É­•äõíÁÕÈ¹¥‘ôÁ±…å•ÈõíÁÕÈ¹Á±…å•Éô½µÁ…ÐÁÉ¥•A…¥õíÁÕÈ¹ÁÉ¥•ô€¼ø°(€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€¥ô(€€€€€€€€ð½‘¥Øø((€€€€€€€ì¼¨I¥¡Ðè	¥1•‘•È€˜¡…Ð€¨½ô(€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™±•à™±•àµ½°…À´Ð±œé½°µÍÁ…¸´Ðˆø(€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰É½Õ¹‘•´Éá°‰½É‘•È‰½É‘•ÈµÍ±…Ñ”´äÀÀ¼ÄÀ‰œµÝ¡¥Ñ”¼äÔÀ´ÐÍ¡…‘½ÜµÍ´‘…É¬é‰½É‘•ÈµÝ¡¥Ñ”¼ÄÀ‘…É¬é‰œµlŒÁÄÄÅ…t¼äÀˆø(€€€€€€€€€€€€ñ È±…ÍÍ9…µ”ô‰µˆ´È¸Ô™±•à¥Ñ•µÌµ•¹Ñ•È…À´Ä¸ÔÑ•áÐµáÌ™½¹Ðµ•áÑÉ…‰½±ÕÁÁ•É…Í”ÑÉ…­¥¹œµÝ¥‘•ÈÑ•áÐµÍ±…Ñ”´ÜÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÌÀÀˆø(€€€€€€€€€€€€€€ñMÁ…É­±•Ì±…ÍÍ9…µ”ô‰ ´Ì¸ÔÜ´Ì¸ÔÑ•áÐµ…µ‰•È´ÔÀÀˆ€¼ø(€€€€€€€€€€€€€1¥Ù”	¥!¥ÍÑ½Éä(€€€€€€€€€€€€ð½ Èø(€€€€€€€€€€€í‰¥‘Ì¹±•¹Ñ €ôôô€À€ü€ (€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Ñ•áÐµáÌÑ•áÐµÍ±…Ñ”´ÔÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÔÀÀˆù]…¥Ñ¥¹œ™½È½Á•¹¥¹œ‰¥½¸Ñ¡¥Ì±½Ð¸¸¸ð½Àø(€€€€€€€€€€€€¤€è€ (€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰ÍÁ…”µä´Ä¸Ôˆø(€€€€€€€€€€€€€€€í‰¥‘Ì¹Í±¥” À°€à¤¹µ…À ¡ˆ°¥‘à¤€ôøì(€€€€€€€€€€€€€€€€€½¹ÍÐ‰¥‘‘•È€ôÁ…ÉÑ¥¥Á…¹ÑÌ¹™¥¹ ¡À¤€ôøÀ¹¥€ôôôˆ¹Á…ÉÑ¥¥Á…¹Ñ}¥¤ì(€€€€€€€€€€€€€€€€€½¹ÍÐÁÉ•Ù	¥€ô‰¥‘Ím¥‘à€¬€Åtü¹…µ½Õ¹Ð€üü¹Õ±°ì(€€€€€€€€€€€€€€€€€½¹ÍÐÑ¥µ•MÑÈ€ô¹•Ü…Ñ”¡ˆ¹É•…Ñ•‘}…Ð¤¹Ñ½1½…±•Q¥µ•MÑÉ¥¹œ¡mt°ì(€€€€€€€€€€€€€€€€€€€¡½ÕÈè€œÈµ‘¥¥Ðœ°(€€€€€€€€€€€€€€€€€€€µ¥¹ÕÑ”è€œÈµ‘¥¥Ðœ°(€€€€€€€€€€€€€€€€€€€Í•½¹è€œÈµ‘¥¥Ðœ°(€€€€€€€€€€€€€€€€€ô¤ì(€€€€€€€€€€€€€€€€€É•ÑÕÉ¸€ (€€€€€€€€€€€€€€€€€€€€ñ‘¥Ø(€€€€€€€€€€€€€€€€€€€€€­•äõíˆ¹¥‘ô(€€€€€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”õí™±•à¥Ñ•µÌµ•¹Ñ•È©ÕÍÑ¥™äµ‰•ÑÝ••¸…À´ÈÉ½Õ¹‘•µ±œÁà´ÌÁä´Ä¸ÔÑ•áÐµáÌ€‘ì(€€€€€€€€€€€€€€€€€€€€€€€¥‘à€ôôô€À(€€€€€€€€€€€€€€€€€€€€€€€€€€ü€‰½É‘•È‰½É‘•Èµ…µ‰•È´ÐÀÀ¼ÐÀ‰œµ…µ‰•È´ÐÀÀ¼ÄÀ™½¹Ðµ‰½±œ(€€€€€€€€€€€€€€€€€€€€€€€€€€è€‰œµÍ±…Ñ”´ÔÀ‘…É¬é‰œµ‰±…¬¼ÌÔœ(€€€€€€€€€€€€€€€€€€€€€õô(€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰µ¥¸µÜ´Àˆø(€€€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰‰±½¬ÑÉÕ¹…Ñ”Ñ•áÐµÍ±…Ñ”´àÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÈÀÀˆø(€€€€€€€€€€€€€€€€€€€€€€€€€í‰¥‘‘•Èü¹±Õ‰}¹…µ”€üü€5…¹…•Èôíˆ¹¥Í}…ÕÑ½}‰¥€˜˜€ñÍÁ…¸±…ÍÍ9…µ”ô‰Ñ•áÐµlÄÁÁátÑ•áÐµÍ­ä´ÔÀÀˆø¡ÕÑ¼¤ð½ÍÁ…¸ùô(€€€€€€€€€€€€€€€€€€€€€€€€ð½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰‰±½¬Ñ•áÐµlÄÁÁátÑ•áÐµÍ±…Ñ”´ÐÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÔÀÀˆø(€€€€€€€€€€€€€€€€€€€€€€€€€íÑ¥µ•MÑÉôƒ
-ÜíÁÉ•Ù	¥€„ôô¹Õ±°€üAÉ•ØƒŠ
-°‘íÁÉ•Ù	¥‘õ5€€è=Á•¹¥¹œƒŠ
-°‘íÍÑ…ÉÑ	¥‘õ5ô(€€€€€€€€€€€€€€€€€€€€€€€€ð½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰Í¡É¥¹¬´À™½¹Ðµµ½¹¼™½¹Ðµ•áÑÉ…‰½±Ñ•áÐµ…µ‰•È´ØÀÀ‘…É¬éÑ•áÐµ…µ‰•È´ÌÀÀˆûŠ
-±íˆ¹…µ½Õ¹Ñõ4ð½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€€€€€¤ì(€€€€€€€€€€€€€€€ô¥ô(€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€¥ô(€€€€€€€€€€ð½‘¥Øø((€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™±•à µlÐÌÁÁát™±•àµ½°É½Õ¹‘•´Éá°‰½É‘•È‰½É‘•ÈµÍ±…Ñ”´äÀÀ¼ÄÀ‰œµÝ¡¥Ñ”¼äÔÀ´ÐÍ¡…‘½ÜµÍ´‘…É¬é‰½É‘•ÈµÝ¡¥Ñ”¼ÄÀ‘…É¬é‰œµlŒÁÄÄÅ…t¼äÀˆø(€€€€€€€€€€€€ñ È±…ÍÍ9…µ”ô‰µˆ´È¸ÔÑ•áÐµáÌ™½¹Ðµ•áÑÉ…‰½±ÕÁÁ•É…Í”ÑÉ…­¥¹œµÝ¥‘•ÈÑ•áÐµÍ±…Ñ”´ÜÀÀ‘…É¬éÑ•áÐµé¥¹Œ´ÌÀÀˆø(€€€€€€€€€€€€€1¥Ù”Ñ¥Ù¥Ñä€™…µÀì5…¹…•È¡…Ð(€€€€€€€€€€€€ð½ Èø(€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™±•à´ÄÍÁ…”µä´È½Ù•É™±½Üµäµ…ÕÑ¼ÁÈ´Äˆø(€€€€€€€€€€€€€íµ•ÍÍ…•Ì¹µ…À ¡´¤€ôø€ (€€€€€€€€€€€€€€€€ñ‘¥Ø(€€€€€€€€€€€€€€€€€­•äõí´¹¥‘ô(€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”õíÉ½Õ¹‘•µ±œÁà´È¸ÔÁä´Ä¸ÔÑ•áÐµáÌ€‘ì(€€€€€€€€€€€€€€€€€€€´¹µ•ÍÍ…•}ÑåÁ”€ôôô€Í½±œ(€€€€€€€€€€€€€€€€€€€€€€ü€‰½É‘•È‰½É‘•Èµ•µ•É…±´ÔÀÀ¼ÌÔ‰œµ•µ•É…±´ÔÀÀ¼ÄÀÑ•áÐµ•µ•É…±´àÀÀ‘…É¬éÑ•áÐµ•µ•É…±´ÈÀÀœ(€€€€€€€€€€€€€€€€€€€€€€è´¹µ•ÍÍ…•}ÑåÁ”€ôôô€Õ¹Í½±œ(€€€€€€€€€€€€€€€€€€€€€€€€ü€‰½É‘•È‰½É‘•ÈµÍ±…Ñ”´ÐÀÀ¼ÌÀ‰œµÍ±…Ñ”´ÈÀÀ¼ÔÀÑ•áÐµÍ±…Ñ”´ÜÀÀ‘…É¬é‰œµé¥¹Œ´ÔÀÀ¼ÄÀ‘…É¬éÑ•áÐµé¥¹Œ´ÌÀÀœ(€€€€€€€€€€€€€€€€€€€€€€€€è´¹µ•ÍÍ…•}ÑåÁ”€ôôô€‰¥œ(€€€€€€€€€€€€€€€€€€€€€€€€€€ü€‰œµ…µ‰•È´ÔÀÀ¼ÄÀÑ•áÐµ…µ‰•È´äÀÀ‘…É¬éÑ•áÐµ…µ‰•È´ÈÀÀ¼äÀœ(€€€€€€€€€€€€€€€€€€€€€€€€€€è´¹µ•ÍÍ…•}ÑåÁ”€ôôô€ÍåÍÑ•´œ(€€€€€€€€€€€€€€€€€€€€€€€€€€€€ü€‰œµÍ­ä´ÔÀÀ¼ÄÀÑ•áÐµÍ­ä´àÀÀ‘…É¬éÑ•áÐµÍ­ä´ÈÀÀœ(€€€€€€€€€€€€€€€€€€€€€€€€€€€€è€‰œµÍ±…Ñ”´ÄÀÀÑ•áÐµÍ±…Ñ”´äÀÀ‘…É¬é‰œµ‰±…¬¼ÐÀ‘…É¬éÑ•áÐµé¥¹Œ´ÈÀÀœ(€€€€€€€€€€€€€€€€€õô(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰™½¹Ðµ‰½±ˆùí´¹Í•¹‘•É}¹…µ•ôè€ð½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€ñÍÁ…¸ùí´¹½¹Ñ•¹Ñôð½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€ñ™½É´½¹MÕ‰µ¥ÐõíÍ•¹‘¡…Ñô±…ÍÍ9…µ”ô‰µÐ´Ì™±•à…À´È‰½É‘•ÈµÐ‰½É‘•ÈµÍ±…Ñ”´äÀÀ¼ÄÀÁÐ´Ì‘…É¬é‰½É‘•ÈµÝ¡¥Ñ”¼ÄÀˆø(€€€€€€€€€€€€€€ñ¥¹ÁÕÐ(€€€€€€€€€€€€€€€ÑåÁ”ô‰Ñ•áÐˆ(€€€€€€€€€€€€€€€Ù…±Õ”õí¡…Ñ%¹ÁÕÑô(€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ñ¡…Ñ%¹ÁÕÐ¡”¹Ñ…É•Ð¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€Á±…•¡½±‘•Èô‰5•ÍÍ…”µ…¹…•ÉÌ¸¸¸ˆ(€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰™±•à´ÄÉ½Õ¹‘•µá°‰½É‘•È‰½É‘•ÈµÍ±…Ñ”´äÀÀ¼ÄÔ‰œµÍ±…Ñ”´ÔÀÁà´ÌÁä´ÈÑ•áÐµáÌÑ•áÐµÍ±…Ñ”´äÀÀ½ÕÑ±¥¹”µ¹½¹”™½ÕÌé‰½É‘•Èµ…µ‰•È´ÐÀÀ‘…É¬é‰½É‘•ÈµÝ¡¥Ñ”¼ÄÀ‘…É¬é‰œµ‰±…¬¼ÔÀ‘…É¬éÑ•áÐµÝ¡¥Ñ”ˆ(€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰ÍÕ‰µ¥Ðˆ±…ÍÍ9…µ”ô‰É½Õ¹‘•µá°‰œµ…µ‰•È´ÐÀÀÁà´ÌÁä´ÈÑ•áÐµ‰±…¬ˆ…É¥„µ±…‰•°ô‰M•¹µ•ÍÍ…”ˆø(€€€€€€€€€€€€€€€€ñM•¹±…ÍÍ9…µ”ô‰ ´ÐÜ´Ðˆ€¼ø(€€€€€€€€€€€€€€ð½‰ÕÑÑ½¸ø(€€€€€€€€€€€€ð½™½É´ø(€€€€€€€€€€ð½‘¥Øø(€€€€€€€€ð½‘¥Øø(€€€€€€ð½‘¥Øø((€€€€€ì¼¨5½‰¥±”MÑ¥­ä	½ÑÑ½´EÕ¥¬µ	¥½¬€¨½ô(€€€€€íÉ½½´¹ÍÑ…ÑÕÌ€ôôô€±¥Ù”œ€˜˜µåA…ÉÑ¥¥Á…¹Ð€˜˜ÕÉÉ•¹ÑA±…å•È€˜˜€ (€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™¥á•¥¹Í•Ðµà´À‰½ÑÑ½´´Àè´ÐÀ‰½É‘•ÈµÐ‰½É‘•ÈµÝ¡¥Ñ”¼ÄÔ‰œµlŒÀÜÀäÁ‘t¼äÔÀ´Ì‰…­‘É½Àµ‰±ÕÈµá°±œé¡¥‘‘•¸ˆø(€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰µàµ…ÕÑ¼™±•àµ…àµÜµ±œ¥Ñ•µÌµ•¹Ñ•È©ÕÍÑ¥™äµ‰•ÑÝ••¸…À´Èˆø(€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰Ñ•áÐµáÌÑ•áÐµÝ¡¥Ñ”ˆø(€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰‰±½¬™½¹Ðµµ½¹¼Ñ•áÐµ…µ‰•È´ÌÀÀ™½¹Ðµ‰±…¬ˆûŠ
-±í¡…Í1•…‘•È€üÕÉÉ•¹Ñ!¥ €èÍÑ…ÉÑ	¥‘õ4ð½ÍÁ…¸ø(€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰Ñ•áÐµlÄÁÁátÑ•áÐµé¥¹Œ´ÐÀÀˆùI•´èƒŠ
-±íµåA…ÉÑ¥¥Á…¹Ð¹‰Õ‘•Ñ}É•µ…¥¹¥¹õ4ƒ
-ÜíÍ•½¹‘Í1•™ÑõÌð½ÍÁ…¸ø(€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™±•à…À´Ä¸Ôˆø(€€€€€€€€€€€€€ílÄ°€Ô°€ÄÀ°€ÈÕt¹µ…À ¡¤€ôøì(€€€€€€€€€€€€€€€½¹ÍÐ…µÐ€ô¡…Í1•…‘•È€üÕÉÉ•¹Ñ!¥ €¬€èÍÑ…ÉÑ	¥€¬€¡€ôôô€Ä€ü€À€è¤ì(€€€€€€€€€€€€€€€½¹ÍÐ‘¥Ì€ô‰¥‘‘¥¹œñð…µÐ€ðµ¥¹9•áÑ	¥ñðÉ½½´¹¡¥¡•ÍÑ}‰¥‘‘•É}Í±½Ñ}¥€ôôôµåA…ÉÑ¥¥Á…¹Ð¹¥ñðµåA…ÉÑ¥¥Á…¹Ð¹‰Õ‘•Ñ}É•µ…¥¹¥¹œ€ð…µÐì(€€€€€€€€€€€€€€€É•ÑÕÉ¸€ (€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€€€­•äõí‘ô(€€€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€€‘¥Í…‰±•õí‘¥Íô(€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøÁ±…•	¥¡…µÐ¥ô(€€€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰É½Õ¹‘•µ±œ‰œµ…µ‰•È´ÐÀÀÁà´È¸ÔÁä´È™½¹Ðµµ½¹¼Ñ•áÐµáÌ™½¹Ðµ‰±…¬Ñ•áÐµ‰±…¬‘¥Í…‰±•é½Á…¥Ñä´ÌÔˆ(€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€­í‘ô(€€€€€€€€€€€€€€€€€€ð½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€¤ì(€€€€€€€€€€€€€ô¥ô(€€€€€€€€€€€€ð½‘¥Øø(€€€€€€€€€€ð½‘¥Øø(€€€€€€€€ð½‘¥Øø(€€€€€€¥ô(€€€€ð½‘¥Øø(€€¤ì)ô(
+                  {copied ? 'Results Copied' : 'Share Results'}
+                </button>
+              </div>
+
+              {/* Post-auction highlights */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {topPurchase?.player && (
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs">
+                    <p className="font-bold uppercase text-amber-700 dark:text-amber-300">Most Expensive Signing</p>
+                    <p className="mt-1 font-extrabold text-slate-900 dark:text-white">
+                      {topPurchase.player.common_name} â€” â‚¬{topPurchase.price}M
+                    </p>
+                  </div>
+                )}
+                {bestBargain?.player && (
+                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs">
+                    <p className="font-bold uppercase text-emerald-700 dark:text-emerald-300">Best Value Bargain</p>
+                    <p className="mt-1 font-extrabold text-slate-900 dark:text-white">
+                      {bestBargain.player.common_name} â€” â‚¬{bestBargain.price}M (Base â‚¬{bestBargain.player.base_auction_value}M)
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {rankings.slice(0, 3).map((r) => {
+                const p = participants.find((x) => x.id === r.participant_id);
+                return (
+                  <div key={r.id} className="rounded-xl border border-slate-900/10 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-black/40">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        #{r.overall_rank} Â· {p?.club_name}
+                      </span>
+                      <span className="text-xs font-bold text-amber-600 dark:text-amber-300">Balance Index {r.metrics.composite_index}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">{r.explanation}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Inspected Club Roster */}
+          {inspectedSlot && (
+            <div className="rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                  {inspectedSlot.club_name} Drafted Squad ({inspectedPurchases.length})
+                </h3>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300">â‚¬{inspectedSlot.budget_remaining}M left</span>
+              </div>
+              {inspectedPurchases.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-zinc-500">No players drafted yet.</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {inspectedPurchases.map(
+                    (pur) =>
+                      pur.player && <PlayerCard key={pur.id} player={pur.player} compact pricePaid={pur.price} />,
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Bid Ledger & Chat */}
+        <div className="flex flex-col gap-4 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+              Live Bid History
+            </h2>
+            {bids.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-zinc-500">Waiting for opening bid on this lot...</p>
+            ) : (
+              <div className="space-y-1.5">
+                {bids.slice(0, 8).map((b, idx) => {
+                  const bidder = participants.find((p) => p.id === b.participant_id);
+                  const prevBid = bids[idx + 1]?.amount ?? null;
+                  const timeStr = new Date(b.created_at).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  });
+                  return (
+                    <div
+                      key={b.id}
+                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-xs ${
+                        idx === 0
+                          ? 'border border-amber-400/40 bg-amber-400/10 font-bold'
+                          : 'bg-slate-50 dark:bg-black/35'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block truncate text-slate-800 dark:text-zinc-200">
+                          {bidder?.club_name ?? 'Manager'} {b.is_auto_bid && <span className="text-[10px] text-sky-500">(Auto)</span>}
+                        </span>
+                        <span className="block text-[10px] text-slate-400 dark:text-zinc-500">
+                          {timeStr} Â· {prevBid !== null ? `Prev â‚¬${prevBid}M` : `Opening â‚¬${startBid}M`}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-mono font-extrabold text-amber-600 dark:text-amber-300">â‚¬{b.amount}M</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex h-[430px] flex-col rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+            <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+              Live Activity &amp; Manager Chat
+            </h2>
+            <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs ${
+                    m.message_type === 'sold'
+                      ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                      : m.message_type === 'unsold'
+                        ? 'border border-slate-400/30 bg-slate-200/50 text-slate-700 dark:bg-zinc-500/10 dark:text-zinc-300'
+                        : m.message_type === 'bid'
+                          ? 'bg-amber-500/10 text-amber-900 dark:text-amber-200/90'
+                          : m.message_type === 'system'
+                            ? 'bg-sky-500/10 text-sky-800 dark:text-sky-200'
+                            : 'bg-slate-100 text-slate-900 dark:bg-black/40 dark:text-zinc-200'
+                  }`}
+                >
+                  <span className="font-bold">{m.sender_name}: </span>
+                  <span>{m.content}</span>
+                </div>
+              ))}
+            </div>
+            <form onSubmit={sendChat} className="mt-3 flex gap-2 border-t border-slate-900/10 pt-3 dark:border-white/10">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Message managers..."
+                className="flex-1 rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
+              />
+              <button type="submit" className="rounded-xl bg-amber-400 px-3 py-2 text-black" aria-label="Send message">
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Quick-Bid Dock */}
+      {room.status === 'live' && myParticipant && currentPlayer && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#07090d]/95 p-3 backdrop-blur-xl lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
+            <div className="text-xs text-white">
+              <span className="block font-mono text-amber-300 font-black">â‚¬{hasLeader ? currentHigh : startBid}M</span>
+              <span className="text-[10px] text-zinc-400">Rem: â‚¬{myParticipant.budget_remaining}M Â· {secondsLeft}s</span>
+            </div>
+            <div className="flex gap-1.5">
+              {[1, 5, 10, 25].map((d) => {
+                const amt = hasLeader ? currentHigh + d : startBid + (d === 1 ? 0 : d);
+                const dis = bidding || amt < minNextBid || room.highest_bidder_slot_id === myParticipant.id || myParticipant.budget_remaining < amt;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    disabled={dis}
+                    onClick={() => placeBid(amt)}
+                    className="rounded-lg bg-amber-400 px-2.5 py-2 font-mono text-xs font-black text-black disabled:opacity-35"
+                  >
+                    +{d}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
