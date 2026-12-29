@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { analyzeSquadDeterministic, enhanceAnalysisWithGemini } from '@/lib/ai/tactical-engine';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
 import type { Player } from '@/types/football';
 
 const AnalyzeSchema = z.object({
@@ -17,6 +19,9 @@ const AnalyzeSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`ai_analyze:${getClientIp(req)}`, 25, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
+
     const body = await req.json();
     const parsed = AnalyzeSchema.safeParse(body);
     if (!parsed.success) {
@@ -47,6 +52,23 @@ export async function POST(req: NextRequest) {
     );
 
     if (parsed.data.room_id && parsed.data.participant_id) {
+      const supabase = await createServerSupabaseClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        return NextResponse.json({ error: 'Authentication required to persist squad analysis' }, { status: 401 });
+      }
+      const { data: part } = await admin
+        .from('room_participants')
+        .select('user_id')
+        .eq('id', parsed.data.participant_id)
+        .eq('room_id', parsed.data.room_id)
+        .maybeSingle();
+      if (!part || part.user_id !== user.id) {
+        return NextResponse.json({ error: 'You cannot modify another manager squad analysis' }, { status: 403 });
+      }
+
       await admin
         .from('squads')
         .update({ ai_analysis: report })

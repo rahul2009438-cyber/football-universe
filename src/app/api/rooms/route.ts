@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG, recommendRoomBudget } from '@/lib/constants';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import type { AIPersonality } from '@/types/football';
@@ -16,7 +17,7 @@ const CreateRoomSchema = z.object({
       starting_budget: z.number().int().min(150).max(5000).default(DEFAULT_ROOM_CONFIG.starting_budget),
       squad_size: z.number().int().min(11).max(25).default(DEFAULT_ROOM_CONFIG.squad_size),
       starting_bid: z.number().int().min(1).max(50).default(DEFAULT_ROOM_CONFIG.starting_bid),
-      bid_increment: z.number().int().min(1).max(25).default(DEFAULT_ROOM_CONFIG.bid_increment),
+      bid_increment: z.number().int().min(1).max(25).default(DEFAULT_ROOM_CONFIG.starting_bid),
       countdown_seconds: z.number().int().min(10).max(60).default(DEFAULT_ROOM_CONFIG.countdown_seconds),
       min_gk: z.number().int().min(1).max(3).default(1),
       min_def: z.number().int().min(3).max(6).default(4),
@@ -101,6 +102,8 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Please sign in before creating an auction room' }, { status: 401 });
     }
+    const rl = checkRateLimit(`create_room:${user.id}`, 15, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
     const body = await req.json();
     const parsed = CreateRoomSchema.safeParse(body);
@@ -165,7 +168,7 @@ export async function POST(req: NextRequest) {
     // Resolve the remaining 9 clubs (respect host's participating_clubs choice if supplied)
     const customClubPool = (cfg.participating_clubs ?? [])
       .map((id) => clubsList.find((c) => c.id === id))
-      .filter((c): c is NonNullable<typeof c> => Boolean(c && c.id !== hostClub.id));
+      .filter((l): c is NonNullable<typeof c> => Boolean(c && c.id !== hostClub.id));
     const fallbackPool = clubsList.filter((c) => c.id !== hostClub.id && !customClubPool.some((x) => x.id === c.id));
     const orderedOthers = [...customClubPool, ...fallbackPool];
 
@@ -222,7 +225,7 @@ export async function POST(req: NextRequest) {
         slot_number: slot,
         is_ai: true,
         user_id: null,
-        manager_name: `AI · ${personalityName.split(' ')[0]} #${slot}`,
+        manager_name: `AI · ${personalityName.split(' ')[0]} #${slot}` ,
         ai_personality: personalityName,
         club_id: aiClub.id,
         club_name: aiClub.name,

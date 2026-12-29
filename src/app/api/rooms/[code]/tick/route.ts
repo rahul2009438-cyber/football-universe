@@ -36,11 +36,14 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ code:
 
       // Compute final rankings & awards if auction completed
       if (settleRes?.status === 'completed') {
-        const [{ data: parts }, { data: purchases }, { data: players }] = await Promise.all([
+        const [{ data: parts }, { data: purchases }] = await Promise.all([
           admin.from('room_participants').select('*').eq('room_id', room.id),
           admin.from('purchases').select('participant_id, player_id, price').eq('room_id', room.id),
-          admin.from('players').select('*'),
         ]);
+        const purchasedIds = [...new Set((purchases ?? []).map((p) => p.player_id).filter(Boolean))];
+        const { data: players } = purchasedIds.length
+          ? await admin.from('players').select('*').in('id', purchasedIds)
+          : { data: [] };
         const pMap = new Map((players ?? []).map((p) => [p.id, p as Player]));
         const ranks = computeRoomRankings(room.config, (parts ?? []) as RoomParticipant[], purchases ?? [], pMap);
         await admin.from('rankings').upsert(ranks, { onConflict: 'room_id,participant_id' });

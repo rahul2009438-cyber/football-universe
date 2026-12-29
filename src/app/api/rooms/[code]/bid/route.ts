@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -19,6 +20,8 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
     if (!user) {
       return NextResponse.json({ error: 'Sign in required to place bids' }, { status: 401 });
     }
+    const rl = checkRateLimit(`bid:${user.id}:${roomCode}`, 45, 15_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec, 'Bidding too rapidly — wait a second.');
 
     const body = await req.json();
     const parsed = BidSchema.safeParse(body);

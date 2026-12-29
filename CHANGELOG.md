@@ -1,5 +1,12 @@
 # Changelog — Football Universe
 
+## [2.0.1] — 2026-12-29
+
+### QA Audit, Stability & Security Hardening
+- **API Authorization & Privacy:** Enforced participant ownership check before persisting `ai_analysis` in `/api/ai/analyze-squad`, redacted `auto_bid_max` in `/api/rankings`, and blocked duplicate club claims (`select_club`) plus invalid room-state transitions (`toggle_ready`, `set_auto_bid`) in `/api/rooms/[code]`.
+- **Rate Limiting & Query Sanitization:** Added sliding-window rate limiting (`src/lib/rate-limit.ts`) across `/api/auth/demo`, `/api/players/import`, `/api/rooms`, `/api/rooms/matchmake`, `/api/rooms/[code]/bid`, `/api/rooms/[code]/chat`, and `/api/ai/*`; sanitized PostgREST `.or()` search characters in `/api/players` & `/api/clubs`; scoped completed-auction player lookups in `/api/rooms/[code]/tick`.
+- **UI & Auth UX Fixes:** Reset `PlayerCard` `imgError` state when lot/player changes (plus `key={currentPlayer.id}` in live auction stage), and added clear guidance when Supabase free-tier signup confirmation SMTP reaches rate limits.
+
 ## [2.0.0] — 2026-12-28
 
 ### Major Upgrades
@@ -12,7 +19,7 @@
   - Added collectible Anime / Illustrated cel-shaded card filter (`#fu-anime-cel` SVG filter) as default with instant toggle to Realistic portrait mode, and head-safe framing (`object-[50%_15%]`).
   - Strictly preserved **Zero Player OVR** across every surface.
 - **Three Auction Game Modes (`AI` / `Friends` / `Matchmaking`):**
-  - **Mode A (Play with AI):** Select difficulty (rookie, tactical, elite), AI personalities, and participating clubs.
+  - **Mode A (Play with AI):** Select difficulty (`rookie`, `tactical`, `elite`), AI personalities, and participating clubs.
   - **Mode B (Play with Friends):** Private room codes, shareable invite URLs, host controls, ready toggles, AI slot filling, and Rematch flow.
   - **Mode C (Random Online Matchmaking):** Server-side matchmaking endpoint (`POST /api/rooms/matchmake`) with duplicate-participation prevention and seamless reconnect recovery.
 - **Advanced Live Auction Experience:**

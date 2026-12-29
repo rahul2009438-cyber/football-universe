@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AI_PERSONALITIES, DEFAULT_ROOM_CONFIG } from '@/lib/constants';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -19,6 +20,8 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Sign in required for Random Online Matchmaking' }, { status: 401 });
     }
+    const rl = checkRateLimit(`matchmake:${user.id}`, 20, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
     const body = await req.json().catch(() => ({}));
     const preferredClubId = typeof body.club_id === 'string' ? body.club_id : undefined;
@@ -194,14 +197,14 @@ export async function POST(req: NextRequest) {
       room_id: newRoom.id,
       sender_name: 'Matchmaker',
       message_type: 'system',
-      content: `Online matchmaking room ${code} created by ${managerName}. Open for other online managers or start anytime with AI Strategists!`,
+      content: `Online matchmaking room ${code} created by ${managerName}. Open for other online players can match in automatically.`,
     });
 
     return NextResponse.json({
       ok: true,
       status: 'created',
       room_code: code,
-      message: `Created new public matchmaking arena ${code}. Other online players can match in automatically.`,
+      message: `Created new public matchmaking arena ${code}. Other online players can match in automatically.` ,
     });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Matchmaking failed' }, { status: 500 });

@@ -26,11 +26,16 @@ export async function GET(req: NextRequest) {
       admin.from('room_participants').select('*').eq('room_id', targetRoom.id).order('slot_number', { ascending: true }),
     ]);
 
+    const safeParticipants = (participants ?? []).map((p) => ({
+      ...p,
+      auto_bid_max: null,
+    }));
+
     return NextResponse.json({
       rooms: completedRooms ?? [],
       activeRoom: targetRoom,
       rankings: rankings ?? [],
-      participants: participants ?? [],
+      participants: safeParticipants,
     });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Rankings fetch failed' }, { status: 500 });

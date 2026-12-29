@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -18,6 +19,8 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
     if (!user) {
       return NextResponse.json({ error: 'Sign in required to send messages' }, { status: 401 });
     }
+    const rl = checkRateLimit(`chat:${user.id}:${roomCode}`, 25, 30_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec, 'Chat rate limit reached — pause briefly.');
 
     const body = await req.json();
     const parsed = ChatSchema.safeParse(body);

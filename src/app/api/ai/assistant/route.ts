@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const AssistantSchema = z.object({
@@ -10,6 +11,8 @@ const AssistantSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`ai_assistant:${getClientIp(req)}`, 25, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
     const body = await req.json();
     const parsed = AssistantSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: 'Invalid question' }, { status: 400 });
