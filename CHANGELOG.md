@@ -1,5 +1,16 @@
 # Changelog — Football Universe
 
+## [2.1.0] — 2026-12-29
+
+### World Clubs, Real Crests & eFootball / EA FC Division Club Choice
+- **Global Divisions & Clubs Expansion (`917` Clubs · `49` Divisions · `838` Verified Official Crests):**
+  - Expanded competitions from `19` to **`49` divisions** across UEFA (25 Tier 1 leagues + 5 Tier 2 divisions including EFL Championship, LaLiga 2, Serie B, 2. Bundesliga, Ligue 2), CONMEBOL (Brazil, Argentina, Colombia, Chile, Uruguay), CONCACAF (MLS, Liga MX), AFC/OFC (Saudi Pro League, J1 League, K League 1, Indian Super League, Chinese Super League, Qatar Stars League, A-League Men), and CAF (Egypt, South Africa, Morocco).
+  - Seeded and HTTP-verified **`838` real club crests** via `luukhopman/football-logos` (jsDelivr CDN) and Wikipedia/Wikimedia PageImages (`scripts/expand_world_clubs.py`, `scripts/fix_remaining_crests.py`), while retaining **`79`** clearly labeled Custom Alternative Identities where free crest thumbnails were unavailable.
+- **eFootball / EA Sports FC Style Club Choice (`DivisionClubPicker`):**
+  - Built hierarchical Confederation -> Country & Division (Tier 1 & Tier 2) -> Official Club Crest Grid browser (`src/components/DivisionClubPicker.tsx`) with global search, verified-crest toggle, and division tier filters.
+  - Integrated into `/club` (`Club Choice & Identity Studio` with active club spotlight & 3 kits), `/auction` (`Browse by Division` modal + `<optgroup>` league grouping for both Your Club and Participating AI Clubs), and `/auction/[code]` pre-auction lobby club switcher.
+  - Upgraded `/api/clubs` pagination (`range` loop up to 4,000 rows) and `ClubCrest` image-error reset on club switch.
+
 ## [2.0.1] — 2026-12-29
 
 ### QA Audit, Stability & Security Hardening

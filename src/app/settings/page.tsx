@@ -1,10 +1,26 @@
 import Link from 'next/link';
 import { CheckCircle2, Database, Settings, ShieldAlert } from 'lucide-react';
 import { SettingsClient } from '@/components/SettingsClient';
+import { createAdminClient } from '@/lib/supabase/admin';
 
-export default function SettingsPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function SettingsPage() {
   const hasGemini = Boolean(process.env.GEMINI_API_KEY);
   const hasSupabase = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+
+  const admin = createAdminClient();
+  const [{ count: playerCount }, { count: clubCount }, { count: officialCrestCount }, { count: leagueCount }] =
+    await Promise.all([
+      admin.from('players').select('id', { count: 'exact', head: true }),
+      admin.from('clubs').select('id', { count: 'exact', head: true }),
+      admin.from('clubs').select('id', { count: 'exact', head: true }).eq('is_official_crest', true),
+      admin.from('leagues').select('id', { count: 'exact', head: true }),
+    ]);
+
+  const clubsTotal = clubCount ?? 917;
+  const crestsTotal = officialCrestCount ?? 838;
+  const fallbackTotal = Math.max(0, clubsTotal - crestsTotal);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -50,11 +66,11 @@ export default function SettingsPage() {
         </div>
         <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-700 dark:text-zinc-300">
           <li>
-            <strong>Verified Player &amp; Club Dataset (660 Players · 50 Clubs · 19 Competitions):</strong> Seeded from
-            verified Wikidata &amp; Wikimedia / Wikimedia Commons records covering active professionals and retired legends
-            across global leagues. All 660 active &amp; retired player records carry verified Wikimedia Commons portraits (`6`
-            additional candidates skipped during seeding for missing thumbnails), and 18 clubs carry verified free-licensed Wikimedia Commons crests
-            while 32 clubs display clearly labeled Custom Alternative Club Identities.
+            <strong>
+              Verified Player &amp; Club Dataset ({playerCount ?? 660} Players · {clubsTotal} Clubs · {leagueCount ?? 49}{' '}
+              Divisions):
+            </strong>{' '}
+            Seeded from verified Wikidata, Wikipedia / Wikimedia Commons, and jsDelivr (`luukhopman/football-logos`) records covering active professionals, retired legends, Tier 1 &amp; Tier 2 European leagues, CONMEBOL, CONCACAF, AFC, and CAF clubs. All {playerCount ?? 660} players carry verified Wikimedia Commons portraits, and {crestsTotal} clubs carry HTTP-verified official crests while {fallbackTotal} clubs display clearly labeled Custom Alternative Club Identities.
           </li>
           <li>
             <strong>Zero OVR Policy:</strong> Football Universe enforces a strict no-OVR architecture across database schema,
