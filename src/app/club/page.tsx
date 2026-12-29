@@ -30,6 +30,8 @@ export default function ClubPage() {
   const [isPublic, setIsPublic] = useState(true);
   const [stadiumName, setStadiumName] = useState('Santiago Bernabéu');
   const [stadiumTheme, setStadiumTheme] = useState('floodlight-arena');
+  const [bannerStyle, setBannerStyle] = useState<'gradient-clash' | 'clean-carbon' | 'gold-heritage' | 'neon-pitch'>('gradient-clash');
+  const [typographyStyle, setTypographyStyle] = useState<'modern-sans' | 'classic-serif' | 'condensed-pro'>('modern-sans');
   const [motto, setMotto] = useState('Built for Glory');
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -59,6 +61,21 @@ export default function ClubPage() {
           setAccentColor(id.accent_color);
           setStadiumName(id.stadium_name);
           setStadiumTheme(id.stadium_theme);
+          if (
+            id.banner_style === 'gradient-clash' ||
+            id.banner_style === 'clean-carbon' ||
+            id.banner_style === 'gold-heritage' ||
+            id.banner_style === 'neon-pitch'
+          ) {
+            setBannerStyle(id.banner_style);
+          }
+          if (
+            id.typography_style === 'modern-sans' ||
+            id.typography_style === 'classic-serif' ||
+            id.typography_style === 'condensed-pro'
+          ) {
+            setTypographyStyle(id.typography_style);
+          }
           setMotto(id.motto);
           setIsPublic(id.is_public ?? true);
           setPresets(id.kit_presets ?? []);
@@ -129,6 +146,8 @@ export default function ClubPage() {
           is_public: isPublic,
           stadium_name: stadiumName,
           stadium_theme: stadiumTheme,
+          banner_style: bannerStyle,
+          typography_style: typographyStyle,
           motto,
         }),
       });
@@ -195,9 +214,22 @@ export default function ClubPage() {
       {/* Selected Club Spotlight Banner */}
       {selectedClub && (
         <div
-          className="relative overflow-hidden rounded-3xl border border-amber-500/30 p-5 shadow-lg sm:p-6"
+          className={`relative overflow-hidden rounded-3xl border border-amber-500/30 p-5 shadow-lg sm:p-6 ${
+            typographyStyle === 'classic-serif'
+              ? 'font-serif'
+              : typographyStyle === 'condensed-pro'
+                ? 'tracking-tight uppercase'
+                : ''
+          }`}
           style={{
-            background: `linear-gradient(125deg, ${selectedClub.primary_color}22 0%, rgba(11,16,27,0.92) 45%, ${selectedClub.secondary_color}22 100%)`,
+            background:
+              bannerStyle === 'clean-carbon'
+                ? 'linear-gradient(125deg, #09090b 0%, #18181b 55%, #09090b 100%)'
+                : bannerStyle === 'gold-heritage'
+                  ? 'linear-gradient(125deg, rgba(180,83,9,0.4) 0%, #14110f 55%, rgba(234,179,8,0.25) 100%)'
+                  : bannerStyle === 'neon-pitch'
+                    ? 'linear-gradient(125deg, rgba(16,185,129,0.28) 0%, #071318 55%, rgba(56,189,248,0.25) 100%)'
+                    : `linear-gradient(125deg, ${selectedClub.primary_color}22 0%, rgba(11,16,27,0.92) 45%, ${selectedClub.secondary_color}22 100%)`,
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-5">
@@ -313,16 +345,56 @@ export default function ClubPage() {
             className="w-full rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none dark:border-white/10 dark:bg-black/50 dark:text-white"
           />
         </div>
-        <div className="flex flex-col justify-between gap-2">
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">Banner &amp; Typography Style</label>
+          <div className="grid grid-cols-2 gap-1.5">
+            <select
+              value={bannerStyle}
+              onChange={(e) => setBannerStyle(e.target.value as typeof bannerStyle)}
+              className="rounded-xl border border-slate-900/15 bg-slate-50 px-2 py-2 text-[11px] text-slate-900 dark:border-white/10 dark:bg-black/50 dark:text-white"
+            >
+              <option value="gradient-clash">Club Clash</option>
+              <option value="clean-carbon">Clean Carbon</option>
+              <option value="gold-heritage">Gold Heritage</option>
+              <option value="neon-pitch">Neon Pitch</option>
+            </select>
+            <select
+              value={typographyStyle}
+              onChange={(e) => setTypographyStyle(e.target.value as typeof typographyStyle)}
+              className="rounded-xl border border-slate-900/15 bg-slate-50 px-2 py-2 text-[11px] text-slate-900 dark:border-white/10 dark:bg-black/50 dark:text-white"
+            >
+              <option value="modern-sans">Modern Sans</option>
+              <option value="classic-serif">Classic Serif</option>
+              <option value="condensed-pro">Condensed Pro</option>
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-col justify-between gap-2 lg:col-span-4 sm:flex-row sm:items-center">
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-zinc-300">
             <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="accent-amber-400" />
             Public Shareable Club Profile
           </label>
-          <button type="submit" disabled={saving} className="rounded-xl bg-amber-400 py-2 text-xs font-extrabold text-black">
+          <button type="submit" disabled={saving} className="rounded-xl bg-amber-400 py-2 px-4 text-xs font-extrabold text-black">
             {saving ? 'Saving...' : 'Save Club Branding'}
           </button>
         </div>
       </form>
+
+      {/* Club Command Center Quick Links */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <Link href="/vault" className="rounded-2xl border border-slate-200 bg-white/90 p-3 font-bold text-slate-900 hover:border-amber-500/50 dark:border-white/10 dark:bg-[#0d111a] dark:text-white">
+          Club Vault &amp; Financial Ledger →
+        </Link>
+        <Link href="/squad" className="rounded-2xl border border-slate-200 bg-white/90 p-3 font-bold text-slate-900 hover:border-amber-500/50 dark:border-white/10 dark:bg-[#0d111a] dark:text-white">
+          Squad Builder &amp; Chemistry →
+        </Link>
+        <Link href="/ai-manager" className="rounded-2xl border border-slate-200 bg-white/90 p-3 font-bold text-slate-900 hover:border-amber-500/50 dark:border-white/10 dark:bg-[#0d111a] dark:text-white">
+          AI Tactical Advisor →
+        </Link>
+        <Link href="/community" className="rounded-2xl border border-slate-200 bg-white/90 p-3 font-bold text-slate-900 hover:border-amber-500/50 dark:border-white/10 dark:bg-[#0d111a] dark:text-white">
+          Trophy Cabinet &amp; Showcase →
+        </Link>
+      </div>
 
       {/* Hierarchical World Club Browser */}
       {loading ? (

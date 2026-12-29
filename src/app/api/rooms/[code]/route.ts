@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { scalePlayerOpeningBid } from '@/lib/constants';
+import { buildAuctionPlayerPool } from '@/lib/pool-engine';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import type { Player } from '@/types/football';
 
 const RoomActionSchema = z.discriminatedUnion('action', [
   z.object({
@@ -20,6 +22,24 @@ const RoomActionSchema = z.discriminatedUnion('action', [
     action: z.literal('start'),
   }),
   z.object({
+    action: z.literal('pause'),
+  }),
+  z.object({
+    action: z.literal('resume'),
+  }),
+  z.object({
+    action: z.literal('update_queue'),
+    player_queue: z.array(z.string().min(1)).min(5).max(120),
+  }),
+  z.object({
+    action: z.literal('toggle_featured'),
+    player_id: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal('mute_participant'),
+    participant_id: z.string().uuid(),
+  }),
+  z.object({
     action: z.literal('rematch'),
   }),
   z.object({
@@ -31,6 +51,10 @@ const RoomActionSchema = z.discriminatedUnion('action', [
     visibility: z.enum(['public', 'private']).optional(),
     countdown_seconds: z.number().int().min(10).max(60).optional(),
     bid_increment: z.number().int().min(1).max(25).optional(),
+    pool_mode: z.enum(['legends_only', 'present_stars', 'mixed_universe', 'classic_random', 'custom']).optional(),
+    round_mode: z.enum(['mixed', 'positional_rounds']).optional(),
+    legends_pct: z.number().int().min(0).max(100).optional(),
+    player_pool_size: z.number().int().min(15).max(120).optional(),
   }),
   z.object({
     action: z.literal('set_auto_bid'),
@@ -67,7 +91,10 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ code: 
 
     const unsoldIds: string[] = Array.isArray(room.unsold_queue) ? room.unsold_queue : [];
     const queueIds: string[] = Array.isArray(room.player_queue) ? room.player_queue : [];
-    const previewIds = room.status === 'lobby' ? queueIds.slice(0, 60) : [];
+    const previewIds =
+      room.status === 'lobby'
+        ? queueIds.slice(0, 120)
+        : queueIds.slice(room.current_queue_index ?? 0, (room.current_queue_index ?? 0) + 25);
 
     const [
       { data: participants },
@@ -78,6 +105,7 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ code: 
       { data: rankings },
       { data: currentPlayer },
       { data: unsoldPlayers },
+      { data: queuePlayersRaw },
     ] = await Promise.all([
       admin.from('room_participants').select('*').eq('room_id', room.id).order('slot_number', { ascending: true }),
       admin.from('purchases').select('*, player:players(*)').eq('room_id', room.id).order('purchased_at', { ascending: false }),
@@ -90,18 +118,18 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ code: 
             .order('created_at', { ascending: false })
             .limit(30)
         : Promise.resolve({ data: [] }),
-      admin.from('bids').select('*').eq('room_id', room.id).order('created_at', { ascending: false }).limit(100),
+      admin.from('bids').select('*').eq('room_id', room.id).order('created_at', { ascending: false }).limit(200),
       admin.from('room_messages').select('*').eq('room_id', room.id).order('created_at', { ascending: false }).limit(100),
       admin.from('rankings').select('*').eq('room_id', room.id).order('overall_rank', { ascending: true }),
       room.current_player_id
         ? admin.from('players').select('*').eq('id', room.current_player_id).maybeSingle()
         : Promise.resolve({ data: null }),
-      unsoldIds.length > 0
-        ? admin.from('players').select('*').in('id', unsoldIds)
-        : previewIds.length > 0
-          ? admin.from('players').select('*').in('id', previewIds)
-          : Promise.resolve({ data: [] }),
+      unsoldIds.length > 0 ? admin.from('players').select('*').in('id', unsoldIds) : Promise.resolve({ data: [] }),
+      previewIds.length > 0 ? admin.from('players').select('*').in('id', previewIds) : Promise.resolve({ data: [] }),
     ]);
+
+    const queueMap = new Map((queuePlayersRaw ?? []).map((p) => [p.id, p]));
+    const queuePreviewPlayers = previewIds.map((id) => queueMap.get(id)).filter(Boolean);
 
     const safeParticipants = (participants ?? []).map((p) => ({
       ...p,
@@ -121,6 +149,7 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ code: 
       rankings: rankings ?? [],
       currentPlayer: currentPlayer ?? null,
       unsoldPlayers: unsoldIds.length > 0 ? unsoldPlayers ?? [] : [],
+      queuePreviewPlayers,
       myParticipant,
     });
   } catch (err) {
@@ -270,18 +299,151 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
         ...(room.config ?? {}),
         ...(actionData.countdown_seconds !== undefined ? { countdown_seconds: actionData.countdown_seconds } : {}),
         ...(actionData.bid_increment !== undefined ? { bid_increment: actionData.bid_increment } : {}),
+        ...(actionData.pool_mode !== undefined ? { pool_mode: actionData.pool_mode } : {}),
+        ...(actionData.round_mode !== undefined ? { round_mode: actionData.round_mode } : {}),
+        ...(actionData.player_pool_size !== undefined ? { player_pool_size: actionData.player_pool_size } : {}),
+        ...(actionData.legends_pct !== undefined
+          ? { pool_mix: { legends_pct: actionData.legends_pct, active_pct: 100 - actionData.legends_pct } }
+          : {}),
       };
+      const poolChanged =
+        actionData.pool_mode !== undefined ||
+        actionData.round_mode !== undefined ||
+        actionData.legends_pct !== undefined ||
+        actionData.player_pool_size !== undefined;
+
+      let nextQueue = room.player_queue;
+      if (poolChanged) {
+        const { data: allPlayers } = await admin.from('players').select('*').range(0, 999);
+        nextQueue = buildAuctionPlayerPool((allPlayers ?? []) as Player[], nextCfg).queueIds;
+      }
+
       const { data: updated, error: uErr } = await admin
         .from('auction_rooms')
         .update({
           visibility: actionData.visibility ?? room.visibility,
           config: nextCfg,
+          player_queue: nextQueue,
           version: room.version + 1,
         })
         .eq('id', room.id)
         .select()
         .single();
       if (uErr) return NextResponse.json({ error: uErr.message }, { status: 500 });
+      return NextResponse.json({ ok: true, room: updated });
+    }
+
+    if (actionData.action === 'pause') {
+      if (room.host_user_id !== user.id) {
+        return NextResponse.json({ error: 'Only the room host can pause the auction' }, { status: 403 });
+      }
+      if (room.status !== 'live') {
+        return NextResponse.json({ error: 'Only live auctions can be paused' }, { status: 400 });
+      }
+      const remSec = room.round_ends_at
+        ? Math.max(2, Math.ceil((new Date(room.round_ends_at).getTime() - Date.now()) / 1000))
+        : Number(room.config?.countdown_seconds ?? 22);
+      const { data: pausedRoom, error: pErr } = await admin
+        .from('auction_rooms')
+        .update({
+          status: 'paused',
+          paused_remaining_seconds: remSec,
+          round_ends_at: null,
+          version: room.version + 1,
+        })
+        .eq('id', room.id)
+        .select()
+        .single();
+      if (pErr) return NextResponse.json({ error: pErr.message }, { status: 500 });
+      await admin.from('room_messages').insert({
+        room_id: room.id,
+        sender_name: 'Auctioneer',
+        message_type: 'system',
+        content: `Auction PAUSED by host with ${remSec}s preserved on the clock.`,
+      });
+      return NextResponse.json({ ok: true, room: pausedRoom });
+    }
+
+    if (actionData.action === 'resume') {
+      if (room.host_user_id !== user.id) {
+        return NextResponse.json({ error: 'Only the room host can resume the auction' }, { status: 403 });
+      }
+      if (room.status !== 'paused') {
+        return NextResponse.json({ error: 'Auction is not paused' }, { status: 400 });
+      }
+      const remSec = Math.max(5, Number(room.paused_remaining_seconds ?? room.config?.countdown_seconds ?? 18));
+      const newEndsAt = new Date(Date.now() + remSec * 1000).toISOString();
+      const { data: resumedRoom, error: rErr } = await admin
+        .from('auction_rooms')
+        .update({
+          status: 'live',
+          paused_remaining_seconds: null,
+          round_ends_at: newEndsAt,
+          version: room.version + 1,
+        })
+        .eq('id', room.id)
+        .select()
+        .single();
+      if (rErr) return NextResponse.json({ error: rErr.message }, { status: 500 });
+      await admin.from('room_messages').insert({
+        room_id: room.id,
+        sender_name: 'Auctioneer',
+        message_type: 'system',
+        content: `Auction RESUMED (${remSec}s remaining on the current lot).`,
+      });
+      return NextResponse.json({ ok: true, room: resumedRoom });
+    }
+
+    if (actionData.action === 'update_queue') {
+      if (room.host_user_id !== user.id) {
+        return NextResponse.json({ error: 'Only the room host can edit the upcoming queue' }, { status: 403 });
+      }
+      if (room.status !== 'lobby') {
+        return NextResponse.json({ error: 'Queue order can only be edited in the lobby before start' }, { status: 400 });
+      }
+      const deduped = [...new Set(actionData.player_queue)];
+      const { data: updated } = await admin
+        .from('auction_rooms')
+        .update({ player_queue: deduped, version: room.version + 1 })
+        .eq('id', room.id)
+        .select()
+        .single();
+      return NextResponse.json({ ok: true, room: updated });
+    }
+
+    if (actionData.action === 'toggle_featured') {
+      if (room.host_user_id !== user.id) {
+        return NextResponse.json({ error: 'Only the room host can mark featured lots' }, { status: 403 });
+      }
+      const currentFeat: string[] = Array.isArray(room.featured_player_ids) ? room.featured_player_ids : [];
+      const exists = currentFeat.includes(actionData.player_id);
+      const nextFeat = exists
+        ? currentFeat.filter((id) => id !== actionData.player_id)
+        : [...currentFeat, actionData.player_id].slice(-20);
+      const { data: updated } = await admin
+        .from('auction_rooms')
+        .update({ featured_player_ids: nextFeat, version: room.version + 1 })
+        .eq('id', room.id)
+        .select()
+        .single();
+      return NextResponse.json({ ok: true, room: updated });
+    }
+
+    if (actionData.action === 'mute_participant') {
+      if (room.host_user_id !== user.id) {
+        return NextResponse.json({ error: 'Only the room host can mute or unmute room chat members' }, { status: 403 });
+      }
+      const currentMuted: string[] = Array.isArray(room.muted_participant_ids) ? room.muted_participant_ids : [];
+      const exists = currentMuted.includes(actionData.participant_id);
+      const nextMuted = exists
+        ? currentMuted.filter((id) => id !== actionData.participant_id)
+        : [...currentMuted, actionData.participant_id];
+      const { data: updated } = await admin
+        .from('auction_rooms')
+        .update({ muted_participant_ids: nextMuted, version: room.version + 1 })
+        .eq('id', room.id)
+        .select()
+        .single();
       return NextResponse.json({ ok: true, room: updated });
     }
 
@@ -369,46 +531,18 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
         return NextResponse.json({ error: 'Auction already started' }, { status: 400 });
       }
 
-      let pq = admin.from('players').select('id, position, league_id, card_category, base_auction_value, is_retired');
-      const allowedLeagues = room.config?.allowed_leagues ?? [];
-      const allowedCats = room.config?.allowed_categories ?? [];
-      const legendaryOn = room.config?.legendary_enabled ?? true;
-      const activeOn = room.config?.active_enabled ?? true;
+      const { data: allPlayers } = await admin.from('players').select('*').range(0, 999);
+      const playersList = (allPlayers ?? []) as Player[];
+      const playerMap = new Map(playersList.map((p) => [p.id, p]));
 
-      if (allowedLeagues.length > 0) pq = pq.in('league_id', allowedLeagues);
-      if (allowedCats.length > 0) pq = pq.in('card_category', allowedCats);
-      if (legendaryOn && !activeOn) pq = pq.eq('is_retired', true);
-      else if (!legendaryOn && activeOn) pq = pq.eq('is_retired', false);
+      const existingQueue: string[] = Array.isArray(room.player_queue)
+        ? [...new Set((room.player_queue as string[]).filter((id) => playerMap.has(id)))]
+        : [];
 
-      const { data: candidates } = await pq.range(0, 999);
-      let pool = candidates ?? [];
-      if (pool.length < 15) {
-        const { data: fallback } = await admin
-          .from('players')
-          .select('id, position, league_id, card_category, base_auction_value, is_retired')
-          .range(0, 999);
-        pool = fallback ?? [];
-      }
+      const built = buildAuctionPlayerPool(playersList, room.config ?? {});
+      const queue = existingQueue.length >= 10 ? existingQueue : built.queueIds;
 
-      const shuffled = [...pool].sort(() => Math.random() - 0.5);
-      const poolSize = Math.min(shuffled.length, Math.max(15, room.config?.player_pool_size ?? 45));
-      const gks = shuffled.filter((p) => p.position === 'GK').slice(0, Math.max(4, Math.floor(poolSize * 0.14)));
-      const defs = shuffled.filter((p) => p.position === 'DEF').slice(0, Math.max(6, Math.floor(poolSize * 0.3)));
-      const mids = shuffled.filter((p) => p.position === 'MID').slice(0, Math.max(6, Math.floor(poolSize * 0.3)));
-      const fwds = shuffled.filter((p) => p.position === 'FWD').slice(0, Math.max(6, Math.floor(poolSize * 0.26)));
-
-      const selectedSet = new Set<string>();
-      const queue: string[] = [];
-      for (const p of [...gks, ...defs, ...mids, ...fwds, ...shuffled]) {
-        if (queue.length >= poolSize) break;
-        if (!selectedSet.has(p.id)) {
-          selectedSet.add(p.id);
-          queue.push(p.id);
-        }
-      }
-      queue.sort(() => Math.random() - 0.5);
-
-      const firstPlayer = pool.find((p) => p.id === queue[0]);
+      const firstPlayer = playerMap.get(queue[0]);
       const firstOpenBid = scalePlayerOpeningBid(
         firstPlayer?.base_auction_value ?? 20,
         Number(room.config?.starting_budget ?? 750),
@@ -430,6 +564,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
           lot_starting_bid: firstOpenBid,
           highest_bidder_slot_id: null,
           last_settled_lot: null,
+          paused_remaining_seconds: null,
           round_started_at: now.toISOString(),
           round_ends_at: endsAt.toISOString(),
           version: room.version + 1,
@@ -444,7 +579,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ code: 
         room_id: room.id,
         sender_name: 'Auctioneer',
         message_type: 'system',
-        content: `Auction is LIVE! ${queue.length} verified players in the pool across 10 clubs.`,
+        content: `Auction is LIVE! ${queue.length} verified players queued across 10 clubs (${built.poolMode.replace('_', ' ')}).`,
       });
 
       return NextResponse.json({ ok: true, room: updatedRoom });
