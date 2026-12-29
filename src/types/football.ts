@@ -9,13 +9,31 @@ export type CardCategory =
   | 'Special Edition';
 
 export type AIPersonality =
+  | 'Conservative Buyer'
   | 'Aggressive Buyer'
+  | 'Tactical Planner'
+  | 'Budget Controller'
+  | 'Star Collector'
+  | 'Balanced Manager'
   | 'Budget Strategist'
   | 'Defensive Specialist'
   | 'Attacking Specialist'
-  | 'Balanced Manager'
   | 'Youth Development Manager'
   | 'Legendary Squad Builder';
+
+export type PoolMode = 'legends_only' | 'present_stars' | 'mixed_universe' | 'classic_random' | 'custom';
+export type PoolRoundMode = 'mixed' | 'positional_rounds';
+
+export interface CustomPoolFilters {
+  positions?: Position[];
+  talent_tier?: 'all' | 'young' | 'experienced';
+  era_filter?: 'all' | 'classic-icon' | 'modern-legend' | 'active';
+  nationalities?: string[];
+  league_ids?: string[];
+  club_ids?: string[];
+  include_legends?: boolean;
+  include_active?: boolean;
+}
 
 export type AuctionMode = 'ai' | 'friends' | 'matchmaking';
 export type AIDifficulty = 'casual' | 'standard' | 'expert';
@@ -108,6 +126,10 @@ export interface RoomConfig {
   player_pool_size: number;
   legendary_enabled?: boolean;
   active_enabled?: boolean;
+  pool_mode?: PoolMode;
+  pool_mix?: { legends_pct: number; active_pct: number };
+  round_mode?: PoolRoundMode;
+  custom_pool?: CustomPoolFilters;
   budget_mode?: 'preset' | 'custom' | 'ai_recommended' | 'random';
   random_budget_min?: number;
   random_budget_max?: number;
@@ -142,6 +164,10 @@ export interface AuctionRoom {
   config: RoomConfig;
   player_queue: string[];
   unsold_queue?: string[];
+  featured_player_ids?: string[];
+  muted_participant_ids?: string[];
+  paused_remaining_seconds?: number | null;
+  event_id?: string | null;
   last_settled_lot?: SettledLotSnapshot | null;
   fairness_flags?: { user_id?: string; reason: string; at: string }[];
   current_queue_index: number;
@@ -204,6 +230,7 @@ export interface RoomMessage {
   sender_name: string;
   message_type: 'chat' | 'bid' | 'sold' | 'unsold' | 'system';
   content: string;
+  reactions?: Record<string, string[]>;
   created_at: string;
 }
 
@@ -234,6 +261,14 @@ export interface TacticalPreset {
   updated_at: string;
 }
 
+export interface SquadChemistrySummary {
+  nationality_links: { label: string; count: number; players: string[] }[];
+  league_links: { label: string; count: number; players: string[] }[];
+  club_links: { label: string; count: number; players: string[] }[];
+  positional_fit_summary: string;
+  formula_explanation: string;
+}
+
 export interface SquadAnalysisReport {
   generated_at: string;
   engine: 'gemini' | 'tactical-engine';
@@ -251,6 +286,7 @@ export interface SquadAnalysisReport {
     MID: { count: number; status: string };
     FWD: { count: number; status: string };
   };
+  chemistry?: SquadChemistrySummary;
   formation_suitability: string;
   tactical_balance: string;
   squad_flexibility: string;
@@ -336,6 +372,8 @@ export interface ClubIdentity {
   third_kit_config?: Partial<KitSlotConfig>;
   kit_presets?: KitPreset[];
   is_public?: boolean;
+  banner_style?: string;
+  typography_style?: string;
   stadium_name: string;
   stadium_theme: string;
   motto: string;
@@ -358,4 +396,28 @@ export interface RankingEntry {
     composite_index: number;
   };
   explanation: string;
+}
+
+export interface AuctionEventRecord {
+  id: string;
+  title: string;
+  description: string;
+  theme_pool_mode: PoolMode;
+  host_user_id: string | null;
+  room_codes: string[];
+  status: 'open' | 'active' | 'completed';
+  max_rounds: number;
+  starts_at: string | null;
+  created_at: string;
+}
+
+export interface CommunityFeedItem {
+  id: string;
+  user_id: string | null;
+  event_type: 'purchase' | 'squad' | 'kit' | 'milestone' | 'event';
+  club_name: string;
+  title: string;
+  detail: string;
+  metadata?: Record<string, unknown>;
+  created_at: string;
 }
