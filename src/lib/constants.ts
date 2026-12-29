@@ -1,4 +1,4 @@
-import type { AIPersonality, CardCategory, Position, RoomConfig } from '@/types/football';
+import type { AIPersonality, CardCategory, PoolMode, Position, RoomConfig } from '@/types/football';
 
 export function isoToFlag(iso2: string): string {
   const code = iso2.trim().toUpperCase();
@@ -15,6 +15,7 @@ export const CARD_CATEGORY_STYLES: Record<
     glow: string;
     shimmer: string;
     textAccent: string;
+    rarityLabel: string;
   }
 > = {
   'Gold Elite': {
@@ -24,6 +25,7 @@ export const CARD_CATEGORY_STYLES: Record<
     glow: 'shadow-[0_0_28px_-6px_rgba(245,158,11,0.45)]',
     shimmer: 'from-amber-300/20 via-transparent to-yellow-500/10',
     textAccent: 'text-amber-300',
+    rarityLabel: 'Elite',
   },
   Legendary: {
     border: 'border-orange-300/65',
@@ -32,14 +34,16 @@ export const CARD_CATEGORY_STYLES: Record<
     glow: 'shadow-[0_0_28px_-6px_rgba(251,146,60,0.45)]',
     shimmer: 'from-orange-300/20 via-transparent to-amber-400/15',
     textAccent: 'text-orange-200',
+    rarityLabel: 'Legendary',
   },
   Icon: {
     border: 'border-yellow-200/75',
-    bg: 'from-zinc-900 via-stone-800 to-amber-950/80',
+    bg: 'from-zinc-900 via-stone-80 to-amber-950/80',
     badge: 'bg-yellow-200/20 text-yellow-100 border-yellow-200/50',
     glow: 'shadow-[0_0_32px_-4px_rgba(254,240,138,0.45)]',
     shimmer: 'from-yellow-100/25 via-transparent to-amber-200/15',
     textAccent: 'text-yellow-100',
+    rarityLabel: 'Icon',
   },
   'Blue All-Star': {
     border: 'border-sky-400/60',
@@ -48,6 +52,7 @@ export const CARD_CATEGORY_STYLES: Record<
     glow: 'shadow-[0_0_28px_-6px_rgba(56,189,248,0.45)]',
     shimmer: 'from-sky-300/20 via-transparent to-blue-500/15',
     textAccent: 'text-sky-300',
+    rarityLabel: 'Star',
   },
   'Special Edition': {
     border: 'border-emerald-400/60',
@@ -56,6 +61,7 @@ export const CARD_CATEGORY_STYLES: Record<
     glow: 'shadow-[0_0_28px_-6px_rgba(52,211,153,0.4)]',
     shimmer: 'from-emerald-300/20 via-transparent to-cyan-400/10',
     textAccent: 'text-emerald-300',
+    rarityLabel: 'Special Edition',
   },
   Common: {
     border: 'border-zinc-500/50',
@@ -64,6 +70,38 @@ export const CARD_CATEGORY_STYLES: Record<
     glow: 'shadow-[0_0_20px_-8px_rgba(161,161,170,0.3)]',
     shimmer: 'from-zinc-400/10 via-transparent to-slate-400/10',
     textAccent: 'text-zinc-200',
+    rarityLabel: 'Standard',
+  },
+};
+
+export const POOL_MODE_META: Record<
+  PoolMode,
+  { label: string; badge: string; summary: string }
+> = {
+  legends_only: {
+    label: 'Legends Only',
+    badge: 'Retired Icons & Legends',
+    summary: 'Verified retired legends (Pelé, Maradona, Zidane, Ronaldinho, Ronaldo Nazário, Maldini, Henry, Beckham, Cruyff & more).',
+  },
+  present_stars: {
+    label: 'Present Stars',
+    badge: 'Active Pros Only',
+    summary: 'Strictly verified active footballers (Mbappé, Haaland, Bellingham, Vinícius Jr., Lamine Yamal, Salah, Kane, De Bruyne & peers).',
+  },
+  mixed_universe: {
+    label: 'Mixed Universe',
+    badge: 'Legends + Active Blend',
+    summary: 'Blends retired legends and active stars at configurable target ratios (50/50, 30/70, 70/30).',
+  },
+  classic_random: {
+    label: 'Classic Random',
+    badge: 'Full Verified Pool',
+    summary: 'Classic Football Universe auction selecting across all eligible players without prioritizing era.',
+  },
+  custom: {
+    label: 'Custom Pool Builder',
+    badge: 'Host Filtered',
+    summary: 'Build a bespoke auction sequence by position, talent tier, era, countries, leagues, and clubs.',
   },
 };
 
@@ -78,8 +116,8 @@ export interface FormationSlot {
   key: string;
   label: string;
   role: Position;
-  x: number; // percentage 0..100 left-to-right
-  y: number; // percentage 0..100 top(attack)-to-bottom(GK)
+  x: number;
+  y: number;
 }
 
 export const FORMATIONS: Record<string, { name: string; description: string; slots: FormationSlot[] }> = {
@@ -179,6 +217,14 @@ export const AI_PERSONALITIES: {
   youthAffinity: number;
 }[] = [
   {
+    name: 'Conservative Buyer',
+    description: 'Refuses inflated bidding wars and strictly protects reserve margins.',
+    weights: { GK: 1.05, DEF: 1.15, MID: 1.05, FWD: 0.9 },
+    aggression: 0.8,
+    legendAffinity: 0.95,
+    youthAffinity: 1.1,
+  },
+  {
     name: 'Aggressive Buyer',
     description: 'Pushes early marquee auctions hard and fights for star names.',
     weights: { GK: 0.9, DEF: 0.95, MID: 1.15, FWD: 1.25 },
@@ -187,11 +233,43 @@ export const AI_PERSONALITIES: {
     youthAffinity: 1.0,
   },
   {
-    name: 'Budget Strategist',
-    description: 'Hunts undervalued role fits and preserves capital for late steals.',
+    name: 'Tactical Planner',
+    description: 'Builds multi-role compatibility and positional triangles systematically.',
+    weights: { GK: 1.08, DEF: 1.12, MID: 1.22, FWD: 1.05 },
+    aggression: 1.02,
+    legendAffinity: 1.0,
+    youthAffinity: 1.12,
+  },
+  {
+    name: 'Budget Controller',
+    description: 'Hunts undervalued role fits and keeps deep capital for late steals.',
     weights: { GK: 1.0, DEF: 1.1, MID: 1.1, FWD: 0.95 },
     aggression: 0.85,
     legendAffinity: 0.9,
+    youthAffinity: 1.15,
+  },
+  {
+    name: 'Star Collector',
+    description: 'Chases marquee Icons, Gold Elites, and high-profile global forwards.',
+    weights: { GK: 0.95, DEF: 0.95, MID: 1.15, FWD: 1.3 },
+    aggression: 1.24,
+    legendAffinity: 1.35,
+    youthAffinity: 1.05,
+  },
+  {
+    name: 'Balanced Manager',
+    description: 'Maintains strict spine coverage across every line and bench depth.',
+    weights: { GK: 1.05, DEF: 1.05, MID: 1.08, FWD: 1.05 },
+    aggression: 1.0,
+    legendAffinity: 1.0,
+    youthAffinity: 1.05,
+  },
+  {
+    name: 'Budget Strategist',
+    description: 'Value-focused buyer maximizing squad depth per million spent.',
+    weights: { GK: 1.0, DEF: 1.1, MID: 1.1, FWD: 0.95 },
+    aggression: 0.86,
+    legendAffinity: 0.92,
     youthAffinity: 1.15,
   },
   {
@@ -211,14 +289,6 @@ export const AI_PERSONALITIES: {
     youthAffinity: 1.1,
   },
   {
-    name: 'Balanced Manager',
-    description: 'Maintains strict spine coverage across every line and bench depth.',
-    weights: { GK: 1.05, DEF: 1.05, MID: 1.08, FWD: 1.05 },
-    aggression: 1.0,
-    legendAffinity: 1.0,
-    youthAffinity: 1.05,
-  },
-  {
     name: 'Youth Development Manager',
     description: 'Targets high-upside young stars and dynamic pressing profiles.',
     weights: { GK: 0.95, DEF: 1.0, MID: 1.15, FWD: 1.15 },
@@ -228,7 +298,7 @@ export const AI_PERSONALITIES: {
   },
   {
     name: 'Legendary Squad Builder',
-    description: 'Chases World Icons and Legendary icons to anchor the dressing room.',
+    description: 'Chases World Icons and Legendary greats to anchor the dressing room.',
     weights: { GK: 1.0, DEF: 1.0, MID: 1.1, FWD: 1.15 },
     aggression: 1.15,
     legendAffinity: 1.45,
@@ -280,6 +350,19 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   player_pool_size: 45,
   legendary_enabled: true,
   active_enabled: true,
+  pool_mode: 'classic_random',
+  pool_mix: { legends_pct: 50, active_pct: 50 },
+  round_mode: 'mixed',
+  custom_pool: {
+    positions: [],
+    talent_tier: 'all',
+    era_filter: 'all',
+    nationalities: [],
+    league_ids: [],
+    club_ids: [],
+    include_legends: true,
+    include_active: true,
+  },
   budget_mode: 'preset',
   random_budget_min: 550,
   random_budget_max: 950,
