@@ -17,6 +17,14 @@ export default function ProfilePage() {
   const [collection, setCollection] = useState<{ id: string; player: Player }[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
   const [participations, setParticipations] = useState<number>(0);
+  const [progression, setProgression] = useState<{
+    xp: number;
+    level: number;
+    title: string;
+    progressPct: number;
+    followers: number;
+    following: number;
+  } | null>(null);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -24,6 +32,13 @@ export default function ProfilePage() {
     fetch('/api/clubs')
       .then((r) => r.json())
       .then((d) => setClubs(d.clubs ?? []));
+
+    fetch('/api/community')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.myProgression) setProgression(d.myProgression);
+      })
+      .catch(() => {});
 
     fetch('/api/profile')
       .then((r) => r.json())
@@ -138,9 +153,12 @@ export default function ProfilePage() {
           <p className="mt-1 text-2xl font-black text-sky-600 dark:text-sky-300">{watchlist.length}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]">
-          <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-zinc-400">Badges Earned</p>
+          <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-zinc-400">Manager Progression</p>
           <p className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-300">
-            {achievements.filter((a) => a.earned).length}/{achievements.length}
+            Lv.{progression?.level ?? 1} · {progression?.xp ?? 0} XP
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+            {progression?.title ?? 'Academy Scout'} · {progression?.followers ?? 0} followers
           </p>
         </div>
       </div>

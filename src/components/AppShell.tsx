@@ -35,13 +35,14 @@ import type { Club } from '@/types/football';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
-  { href: '/club', label: 'My Club', icon: Shield },
-  { href: '/vault', label: 'Club Vault', icon: Vault },
+  { href: '/discover', label: 'Discover', icon: Compass },
   { href: '/players', label: 'Players', icon: Users },
   { href: '/auction', label: 'Auction', icon: Gavel },
+  { href: '/club', label: 'My Club', icon: Shield },
+  { href: '/vault', label: 'Club Vault', icon: Vault },
   { href: '/squad', label: 'Squad', icon: LayoutGrid },
   { href: '/ai-manager', label: 'AI Manager', icon: BrainCircuit },
-  { href: '/rankings', label: 'Rankings', icon: Trophy },
+  { href: '/community', label: 'Community', icon: Trophy },
   { href: '/profile', label: 'Profile', icon: User },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
@@ -117,6 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen overflow-x-clip fu-stadium-bg transition-colors duration-200">
+      {/* Global SVG Filters for Anime Illustration Card Engine */}
       <svg width="0" height="0" className="pointer-events-none fixed opacity-0" aria-hidden="true">
         <defs>
           <filter id="fu-anime-cel" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
@@ -132,6 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </defs>
       </svg>
 
+      {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-900/10 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-[#07090d]/90">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
@@ -151,7 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="block truncate text-xs font-black tracking-wide text-slate-900 sm:text-base sm:tracking-wider dark:text-white">
                   FOOTBALL <span className="text-amber-600 dark:text-amber-400">UNIVERSE</span>
                   <span className="ml-1 hidden rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black text-amber-700 sm:inline-block dark:text-amber-300">
-                    3.0
+                    4.0
                   </span>
                 </span>
                 <span className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 sm:block dark:text-zinc-400">
@@ -161,6 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
 
+          {/* Desktop navigation */}
           <nav className="hidden items-center gap-0.5 xl:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -182,6 +186,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
+          {/* Controls: Global Search, Currency, Art Mode, Sound, Theme, Auth */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
@@ -271,6 +276,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
+        {/* Tablet secondary nav */}
         <div className="hidden border-t border-slate-900/10 bg-slate-100/70 px-4 py-1.5 lg:flex xl:hidden dark:border-white/5 dark:bg-black/30">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-1">
             {NAV_ITEMS.map((item) => {
@@ -294,6 +300,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
+        {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="border-t border-slate-900/10 bg-white px-4 py-3 lg:hidden dark:border-white/10 dark:bg-[#0b0f17]">
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -321,6 +328,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
+      {/* Global Search Modal */}
       {searchOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16 backdrop-blur-sm">
           <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-amber-500/35 bg-white shadow-2xl dark:bg-[#0c111b]">
