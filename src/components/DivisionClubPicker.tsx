@@ -257,7 +257,7 @@ export function DivisionClubPicker({
             compact ? 'max-h-[340px]' : 'max-h-[520px]'
           } overflow-y-auto`}
         >
-          <div className="mb-2 flex items-center justify-betwen px-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+          <div className="mb-2 flex items-center justify-between px-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
             <span className="inline-flex items-center gap-1">
               <Trophy className="h-3 w-3 text-amber-500" /> Country &amp; Division ({visibleLeagues.length})
             </span>
@@ -290,7 +290,7 @@ export function DivisionClubPicker({
                     setSelectedLeagueId(lg.id);
                     setShowLimit(60);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${ 
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
                     active
                       ? 'border-amber-500/70 bg-gradient-to-r from-amber-500/20 to-yellow-500/5 text-slate-900 shadow-sm dark:text-white'
                       : 'border-transparent hover:border-slate-900/10 hover:bg-white dark:hover:border-white/10 dark:hover:bg-white/5'
@@ -417,7 +417,8 @@ export function DivisionClubPicker({
               <button
                 type="button"
                 onClick={() => setShowLimit((n) => n + 60)}
-                className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-500/20 dark:text-amber-300">
+                className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-500/20 dark:text-amber-300"
+              >
                 Show More Clubs ({filteredClubs.length - showLimit} remaining)
               </button>
             </div>

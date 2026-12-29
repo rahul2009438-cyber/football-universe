@@ -392,8 +392,8 @@ export default function LiveAuctionRoomPage() {
   );
 
   const auctionAdvice = useMemo(() => {
-    if (!myParticipant || !currentPlayer) return2 n;
-    const countPos = myParticipant ? myPurchases.filter((p) => p.player?.position === currentPlayer.position).length : 0;
+    if (!myParticipant || !currentPlayer) return null;
+    const countPos = myPurchases.filter((p) => p.player?.position === currentPlayer.position).length;
     const maxSquad = room?.config?.squad_size ?? 15;
     const slotsLeft = Math.max(0, maxSquad - myPurchases.length - 1);
     const reserve = slotsLeft * Math.max(4, Math.floor(startBid * 0.6));
@@ -422,8 +422,7 @@ export default function LiveAuctionRoomPage() {
       .sort((a, b) => (b.player!.base_auction_value - b.price) - (a.player!.base_auction_value - a.price))[0] ?? null;
   }, [purchases]);
 
-  const topPurchase = useMemo((p) => {
-
+  const topPurchase = useMemo(() => {
     if (!purchases.length) return null;
     return [...purchases].sort((a, b) => b.price - a.price)[0] ?? null;
   }, [purchases]);
@@ -436,7 +435,7 @@ export default function LiveAuctionRoomPage() {
     return <div className="py-16 text-center text-sm text-zinc-400">Connecting to Live Arena {roomCode}...</div>;
   }
 
-   if (!room) {
+  if (!room) {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
         <p className="text-lg font-bold text-white">{error ?? 'Auction Room Not Found'}</p>
@@ -567,7 +566,8 @@ export default function LiveAuctionRoomPage() {
               <button
                 type="button"
                 onClick={handleRematch}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2 text-xs font-extrabold text-sky-700 dark:text-sky-200">
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2 text-xs font-extrabold text-sky-700 dark:text-sky-200"
+              >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Rematch
               </button>
@@ -628,8 +628,8 @@ export default function LiveAuctionRoomPage() {
             <button
               type="button"
               onClick={() => setShowTrackerDrawer(!showTrackerDrawer)}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 dark:text-sky-300">
-              <shield></shield>
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 dark:text-sky-300"
+            >
               {showTrackerDrawer ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               {showTrackerDrawer ? 'Compact' : 'Expand'}
             </button>
@@ -679,16 +679,572 @@ export default function LiveAuctionRoomPage() {
                   {showTrackerDrawer && pPurchases.length > 0 && (
                     <div className="mt-2 space-y-0.5 border-t border-slate-900/10 pt-1.5 text-[10px] text-slate-700 dark:border-white/10 dark:text-zinc-300">
                       {pPurchases.slice(0, 5).map((pur) => (
-                        <div key={pur.id} className="flex justify-betwen">
+                        <div key={pur.id} className="flex justify-between">
                           <span className="truncate">{pur.player?.common_name ?? pur.player_id}</span>
                           <span className="font-mono font-bold text-amber-600 dark:text-amber-300">â‚¬{pur.price}M</span>
                         </div>
-                      ))}ÂˆÜ\˜Ú\Ù\Ë›[™ÝˆH	‰ˆ
-ˆÛ\ÜÓ˜[YOH^VÎY\H^\Û]KMŠÞÜ\˜Ú\Ù\Ë›[™ÝH_H[Ü™H^Y\œÏÜ‚ˆ
-_BˆÙ]‚ˆ
-_BˆÙ]‚ˆ
-NÂˆJ_rˆÙ]‚ˆÙ]‚‚ˆËÊˆÙ[\Žˆ]™HÝYÙH
-‹ßBˆ]ˆÛ\ÜÓ˜[YOHœÜXÙK^KMHÎ˜ÛÛ\Ü[‹MH‚ˆÜ›ÛÛKœÝ]\ÈOOH	ÛØ˜žIÈ	‰ˆ
-ˆ]ˆÛ\ÜÓ˜[YOHœÜXÙK^KMH›Ý[™YLž›Ü™\ˆ›Ü™\‹X[X™\‹MLÌÌ™Ë]Ú]KÎMHMˆÚYÝË\ÛH\šÎ˜™ËVÈÌLLXWKÎMH‚ˆ]ˆÛ\ÜÓ˜[YOH^XÙ[\ˆ‚ˆØ]™[Û\ÜÓ˜[YOH›^X]]ÈX‹LˆLLËLL^X[X™\‹MLˆÏ‚ˆˆÛ\ÜÓ˜[YOH^^›ÛX›XÚÈ^\Û]KNL\šÎ^]Ú]H”™KP]XÝ[ÛˆØ˜žOÚ‚ˆÛ\ÜÓ˜[YOH›]LH^^È^\Û]KMŒ\šÎ^^š[˜ËM‚ˆ[š]HÛÙHÝ›Û™ÈÛ\ÜÓ˜[YOH™›Û[[Û›È^X[X™\‹MŒ\šÎ^X[X™\‹LÌžÜ›ÛÛKœ›ÛÛWØÛÙ_OÜÝ›Û™Ïˆ0­ÈÚ\™HT“Ú]œšY[™ÈÜˆ][˜ÚYØZ[œÝRK‚ˆÜ‚ˆÙ]‚‚ˆËÊˆÚ\™XX›H[š]H˜\ˆ
-‹ßBˆ]ˆÛ\ÜÓ˜[YOH™›^›^]Ü˜\][\ËXÙ[\ˆ\ÝYžKX™]ÙY[ˆØ\Lˆ›Ý[™Y^›Ü™\ˆ›Ü™\‹\ÚÞKMLÌÌ™Ë\ÚÞKMLÌLLÈ^^È‚ˆÜ[ˆÛ\ÜÓ˜[YOH[˜Ø]H›Û[[Û›È^VÌL\H^\ÚÞKN\šÎ^\ÚÞKLŒ‚ˆÝ\[ÙˆÚ[™ÝÈOOH	Ý[™Yš[™Y	ÈÈÚ[™ÝË›ØØ][Û‹š™YˆˆØ]XÝ[Û‹ÉÜ›ÛÛKœ›ÛÛWØÛÙ_XBˆÜÜ[‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛÛXÚÏ^ØÛÜR[š]_BˆÛ\ÜÓ˜[YOHš[›[™KY›^Úš[šËL][\ËXÙ[\ˆØ\LH›Ý[™Y[È™Ë\ÚÞKMLÈKLKH^VÌL\H›ÛY^˜X›Û^X›XÚÈ‚ˆ‚ˆØÛÜYYÈÚXÚÈÛ\ÜÓ˜[YOHšLÈËLÈˆÏˆˆÛÜHÛ\ÜÓ˜[YOHšLÈËLÈˆÏŸBˆØÛÜYYÈ	Ó[šÈÛÜYY	Èˆ	ÐÛÜH[š]H[šÉßBˆØ]Û‚ˆÙ]‚‚ˆËÊˆ›Ú[™YX[˜YÙ\œÈ	ˆ™XYHÝ]\È›ÜÝ\ˆ
-‹ßBˆ]ˆÛ\ÜÓ˜[YOHœÜXÙK^KLˆ›Ý[™Y^›Ü™\ˆ›Ü™\‹\Û]KNLÌL™Ë\Û]KMLLËH\šÎ˜›Ü™\‹]Ú]KÌL\šÎ˜™ËX›XÚËÌÍH‚ˆ]ˆÛ\ÜÓ˜[YOH™›^][\ËXÙ[\ˆ\ÝYžKX™]ÙY[ˆ^VÌL\H›ÛY^˜X›Û\\˜Ø\ÙH˜XÚÚ[™Ë]ÚY\ˆ^\Û]KMŒ\šÎ^^š[˜ËLÌ‚ˆÜ[‚ˆ{¦js¨®ÊZ®ØœŠ–§¶Çâ–×«¦˜¬j)^žaÿ])j»br*ZžÛŠ[^®
+                      ))}
+                      {pPurchases.length > 5 && (
+                        <p className="text-[9px] text-slate-400">+{pPurchases.length - 5} more players</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Center: Live Stage */}
+        <div className="space-y-5 lg:col-span-5">
+          {room.status === 'lobby' && (
+            <div className="space-y-5 rounded-2xl border border-amber-500/30 bg-white/95 p-6 shadow-sm dark:bg-[#0d111a]/95">
+              <div className="text-center">
+                <Gavel className="mx-auto mb-2 h-10 w-10 text-amber-500" />
+                <h2 className="text-xl font-black text-slate-900 dark:text-white">Pre-Auction Lobby</h2>
+                <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
+                  Invite Code <strong className="font-mono text-amber-600 dark:text-amber-300">{room.room_code}</strong> Â· Share URL with friends or launch against AI.
+                </p>
+              </div>
+
+              {/* Shareable Invite Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs">
+                <span className="truncate font-mono text-[11px] text-sky-800 dark:text-sky-200">
+                  {typeof window !== 'undefined' ? window.location.href : `/auction/${room.room_code}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyInvite}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-400 px-3 py-1.5 text-[11px] font-extrabold text-black"
+                >
+                  {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copied ? 'Link Copied' : 'Copy Invite Link'}
+                </button>
+              </div>
+
+              {/* Joined Managers & Ready Status Roster */}
+              <div className="space-y-2 rounded-xl border border-slate-900/10 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-black/35">
+                <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
+                  <span>
+                    Human Managers ({participants.filter((p) => !p.is_ai).length}/10) Â·{' '}
+                    {participants.filter((p) => p.is_ai).length} AI Slots
+                  </span>
+                  <span>
+                    {participants.filter((p) => !p.is_ai && p.is_ready).length}/
+                    {participants.filter((p) => !p.is_ai).length} Ready
+                  </span>
+                </div>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {participants
+                    .filter((p) => !p.is_ai)
+                    .map((hp) => (
+                      <div
+                        key={hp.id}
+                        className="flex items-center justify-between rounded-lg border border-slate-900/10 bg-white px-2.5 py-1.5 text-xs dark:border-white/10 dark:bg-black/45"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900 dark:text-white">
+                            {hp.manager_name} {hp.user_id === room.host_user_id ? 'â˜… Host' : ''}
+                          </p>
+                          <p className="truncate text-[10px] text-slate-500 dark:text-zinc-400">
+                            {hp.club_name} Â· â‚¬{hp.budget_starting}M
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            hp.is_ready
+                              ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          {hp.is_ready ? 'Ready' : 'Waiting'}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+
+              {myParticipant && (
+                <div className="space-y-3 rounded-xl border border-slate-900/10 bg-slate-50 p-4 dark:border-white/10 dark:bg-black/40">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-200">Your Ready Status</span>
+                    <button
+                      type="button"
+                      onClick={handleToggleReady}
+                      className={`rounded-lg px-3 py-1 text-xs font-extrabold ${
+                        myParticipant.is_ready ? 'bg-emerald-500 text-black' : 'bg-amber-400 text-black'
+                      }`}
+                    >
+                      {myParticipant.is_ready ? 'Ready âœ“' : 'Mark Ready'}
+                    </button>
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-700 dark:text-zinc-300">Switch Your Club</label>
+                      <button
+                        type="button"
+                        onClick={() => setShowClubModal(true)}
+                        className="text-[10px] font-bold text-sky-600 hover:underline dark:text-sky-300"
+                      >
+                        Choose by Division â†’
+                      </button>
+                    </div>
+                    <select
+                      value={myParticipant.club_id ?? ''}
+                      onChange={(e) => handleClubChange(e.target.value)}
+                      className="w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-black/70 dark:text-white"
+                    >
+                      {leagues.length > 0
+                        ? leagues.map((lg) => {
+                            const lgClubs = clubs.filter((c) => c.league_id === lg.id);
+                            if (lgClubs.length === 0) return null;
+                            return (
+                              <optgroup key={lg.id} label={`${lg.name} (${lg.country})`}>
+                                {lgClubs.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            );
+                          })
+                        : clubs.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} ({c.country})
+                            </option>
+                          ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2.5 text-xs">
+                <div className="rounded-xl border border-slate-900/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-black/35">
+                  <p className="text-slate-500 dark:text-zinc-400">Budget Rule ({room.config.budget_mode ?? 'preset'})</p>
+                  <p className="mt-0.5 font-extrabold text-slate-900 dark:text-white">
+                    {room.config.budget_mode === 'random'
+                      ? `Random â‚¬${room.config.random_budget_min}-${room.config.random_budget_max}M`
+                      : `â‚¬${room.config.starting_budget}M`}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-900/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-black/35">
+                  <p className="text-slate-500 dark:text-zinc-400">Squad Cap</p>
+                  <p className="mt-0.5 font-extrabold text-slate-900 dark:text-white">{room.config.squad_size} Players</p>
+                </div>
+                <div className="rounded-xl border border-slate-900/10 bg-slate-50 p-3 dark:border-white/10 dark:bg-black/35">
+                  <p className="text-slate-500 dark:text-zinc-400">Pool &amp; Timer</p>
+                  <p className="mt-0.5 font-extrabold text-slate-900 dark:text-white">
+                    {room.config.player_pool_size} lots Â· {room.config.countdown_seconds}s
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {room.status === 'live' && currentPlayer && (
+            <div className="space-y-4 rounded-2xl border-2 border-amber-500/40 bg-white/95 p-5 shadow-2xl dark:bg-[#0d111a]/95">
+              {/* Lot Header + Animated Countdown */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  <span>
+                    Lot {room.current_queue_index + 1}/{room.player_queue.length}
+                  </span>
+                  <span>Â· {bids.length} bid(s)</span>
+                </div>
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-sm font-black ${
+                    secondsLeft <= 6
+                      ? 'animate-pulse border-rose-500/60 bg-rose-500/20 text-rose-600 dark:text-rose-200'
+                      : 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-200'
+                  }`}
+                >
+                  <Clock className="h-4 w-4" />
+                  {secondsLeft}s
+                </div>
+              </div>
+
+              {/* Large Featured Center Card */}
+              <PlayerCard key={currentPlayer.id} player={currentPlayer} featured />
+
+              {/* Private Watchlist Alert (only visible to owner) */}
+              {currentWatchTarget && (
+                <div className="flex items-center justify-between rounded-xl border border-amber-400/50 bg-amber-400/15 px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
+                  <span className="font-bold">
+                    â˜… Watchlist ({currentWatchTarget.priority.toUpperCase()}) â€” Private Max: â‚¬{currentWatchTarget.max_personal_bid ?? 'â€”'}M
+                  </span>
+                  {currentWatchTarget.max_personal_bid && minNextBid > currentWatchTarget.max_personal_bid && (
+                    <span className="inline-flex items-center gap-1 font-extrabold text-rose-500">
+                      <AlertTriangle className="h-3.5 w-3.5" /> Above Your Max
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Animated Price & Highest Bidder */}
+              <div
+                className={`grid grid-cols-2 gap-3 rounded-xl border border-slate-900/10 bg-slate-900 p-3.5 text-white dark:border-white/10 dark:bg-black/60 ${
+                  pricePulse ? 'animate-bid-pulse' : ''
+                }`}
+              >
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-zinc-400">
+                    {hasLeader ? 'Current Highest Bid' : 'Scaled Opening Ask'}
+                  </p>
+                  <p className="text-3xl font-black text-amber-300">
+                    â‚¬{hasLeader ? currentHigh : startBid}M
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-zinc-400">Leading Manager</p>
+                  <p className="truncate text-sm font-extrabold text-white">
+                    {highestBidder ? highestBidder.club_name : 'Opening Lot â€” Place 1st Bid'}
+                  </p>
+                  {highestBidder && (
+                    <p className="text-[11px] text-zinc-400">
+                      {highestBidder.is_ai ? highestBidder.ai_personality : highestBidder.manager_name}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* AI Strategic Commentary */}
+              {aiCommentary && (
+                <div className="flex items-start gap-2 rounded-xl border border-purple-500/30 bg-purple-500/10 p-2.5 text-[11px] text-purple-800 dark:text-purple-200">
+                  <Bot className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{aiCommentary}</span>
+                </div>
+              )}
+
+              {/* Personal Auction Intelligence */}
+              {auctionAdvice && (
+                <div
+                  className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
+                    auctionAdvice.tone === 'good'
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                      : auctionAdvice.tone === 'warn'
+                        ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-200'
+                        : 'border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-200'
+                  }`}
+                >
+                  <BrainCircuit className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{auctionAdvice.text}</span>
+                </div>
+              )}
+
+              {/* Desktop Bidding Dock: +1, +5, +10, +25, +50 + Custom Input */}
+              {myParticipant ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-600 dark:text-zinc-400">
+                      Your Budget: <strong className="font-mono text-emerald-600 dark:text-emerald-300">â‚¬{myParticipant.budget_remaining}M</strong>
+                    </span>
+                    <span className="text-slate-600 dark:text-zinc-400">
+                      Min Valid Bid: <strong className="font-mono text-amber-600 dark:text-amber-300">â‚¬{minNextBid}M</strong>
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {QUICK_BID_DELTAS.map((delta) => {
+                      const amt = hasLeader ? currentHigh + delta : startBid + (delta === 1 ? 0 : delta);
+                      const invalidInc = amt < minNextBid;
+                      const disabled =
+                        bidding ||
+                        invalidInc ||
+                        room.highest_bidder_slot_id === myParticipant.id ||
+                        myParticipant.budget_remaining < amt;
+                      return (
+                        <button
+                          key={delta}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => placeBid(amt)}
+                          className="rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 py-2.5 text-center font-mono text-xs font-black text-black shadow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          <span className="block text-[10px]">+{delta}</span>
+                          <span>â‚¬{amt}M</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <form onSubmit={handleCustomBid} className="flex gap-1.5">
+                      <input
+                        type="number"
+                        min={minNextBid}
+                        max={myParticipant.budget_remaining}
+                        value={customBidInput}
+                        onChange={(e) => setCustomBidInput(e.target.value)}
+                        placeholder={`Custom â‰¥ â‚¬${minNextBid}M`}
+                        className="w-full rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
+                      />
+                      <button
+                        type="submit"
+                        disabled={bidding || room.highest_bidder_slot_id === myParticipant.id}
+                        className="shrink-0 rounded-xl bg-emerald-400 px-3 py-2 text-xs font-extrabold text-black disabled:opacity-40"
+                      >
+                        Bid
+                      </button>
+                    </form>
+
+                    <form onSubmit={saveAutoBid} className="flex gap-1.5">
+                      <div className="relative flex-1">
+                        <Zap className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-sky-400" />
+                        <input
+                          type="number"
+                          min={0}
+                          max={myParticipant.budget_remaining}
+                          value={autoBidInput}
+                          onChange={(e) => setAutoBidInput(e.target.value)}
+                          placeholder="Private Auto-Max"
+                          className="w-full rounded-xl border border-slate-900/15 bg-slate-50 py-2 pl-7 pr-2 text-xs text-slate-900 outline-none focus:border-sky-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="shrink-0 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-700 dark:text-sky-200"
+                      >
+                        Auto
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              ) : (
+                !allHumansTaken && (
+                  <button
+                    type="button"
+                    onClick={handleJoinRoom}
+                    className="w-full rounded-xl bg-sky-400 py-3 text-xs font-extrabold text-black"
+                  >
+                    Join Open Slot to Place Bids
+                  </button>
+                )
+              )}
+            </div>
+          )}
+
+          {room.status === 'completed' && (
+            <div className="space-y-4 rounded-2xl border border-emerald-500/35 bg-white/95 p-6 dark:bg-[#0d111a]/95">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <Trophy className="h-8 w-8 text-amber-400" />
+                  <div>
+                    <h2 className="text-xl font-black text-slate-900 dark:text-white">Auction Complete!</h2>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">All 10 clubs finalized squads &amp; tactical awards.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={copyShareResult}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-200"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Results Copied' : 'Share Results'}
+                </button>
+              </div>
+
+              {/* Post-auction highlights */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {topPurchase?.player && (
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs">
+                    <p className="font-bold uppercase text-amber-700 dark:text-amber-300">Most Expensive Signing</p>
+                    <p className="mt-1 font-extrabold text-slate-900 dark:text-white">
+                      {topPurchase.player.common_name} â€” â‚¬{topPurchase.price}M
+                    </p>
+                  </div>
+                )}
+                {bestBargain?.player && (
+                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs">
+                    <p className="font-bold uppercase text-emerald-700 dark:text-emerald-300">Best Value Bargain</p>
+                    <p className="mt-1 font-extrabold text-slate-900 dark:text-white">
+                      {bestBargain.player.common_name} â€” â‚¬{bestBargain.price}M (Base â‚¬{bestBargain.player.base_auction_value}M)
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {rankings.slice(0, 3).map((r) => {
+                const p = participants.find((x) => x.id === r.participant_id);
+                return (
+                  <div key={r.id} className="rounded-xl border border-slate-900/10 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-black/40">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        #{r.overall_rank} Â· {p?.club_name}
+                      </span>
+                      <span className="text-xs font-bold text-amber-600 dark:text-amber-300">Balance Index {r.metrics.composite_index}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">{r.explanation}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Inspected Club Roster */}
+          {inspectedSlot && (
+            <div className="rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                  {inspectedSlot.club_name} Drafted Squad ({inspectedPurchases.length})
+                </h3>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300">â‚¬{inspectedSlot.budget_remaining}M left</span>
+              </div>
+              {inspectedPurchases.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-zinc-500">No players drafted yet.</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {inspectedPurchases.map(
+                    (pur) =>
+                      pur.player && <PlayerCard key={pur.id} player={pur.player} compact pricePaid={pur.price} />,
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Bid Ledger & Chat */}
+        <div className="flex flex-col gap-4 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+              Live Bid History
+            </h2>
+            {bids.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-zinc-500">Waiting for opening bid on this lot...</p>
+            ) : (
+              <div className="space-y-1.5">
+                {bids.slice(0, 8).map((b, idx) => {
+                  const bidder = participants.find((p) => p.id === b.participant_id);
+                  const prevBid = bids[idx + 1]?.amount ?? null;
+                  const timeStr = new Date(b.created_at).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  });
+                  return (
+                    <div
+                      key={b.id}
+                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-xs ${
+                        idx === 0
+                          ? 'border border-amber-400/40 bg-amber-400/10 font-bold'
+                          : 'bg-slate-50 dark:bg-black/35'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block truncate text-slate-800 dark:text-zinc-200">
+                          {bidder?.club_name ?? 'Manager'} {b.is_auto_bid && <span className="text-[10px] text-sky-500">(Auto)</span>}
+                        </span>
+                        <span className="block text-[10px] text-slate-400 dark:text-zinc-500">
+                          {timeStr} Â· {prevBid !== null ? `Prev â‚¬${prevBid}M` : `Opening â‚¬${startBid}M`}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-mono font-extrabold text-amber-600 dark:text-amber-300">â‚¬{b.amount}M</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex h-[430px] flex-col rounded-2xl border border-slate-900/10 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
+            <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+              Live Activity &amp; Manager Chat
+            </h2>
+            <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs ${
+                    m.message_type === 'sold'
+                      ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                      : m.message_type === 'unsold'
+                        ? 'border border-slate-400/30 bg-slate-200/50 text-slate-700 dark:bg-zinc-500/10 dark:text-zinc-300'
+                        : m.message_type === 'bid'
+                          ? 'bg-amber-500/10 text-amber-900 dark:text-amber-200/90'
+                          : m.message_type === 'system'
+                            ? 'bg-sky-500/10 text-sky-800 dark:text-sky-200'
+                            : 'bg-slate-100 text-slate-900 dark:bg-black/40 dark:text-zinc-200'
+                  }`}
+                >
+                  <span className="font-bold">{m.sender_name}: </span>
+                  <span>{m.content}</span>
+                </div>
+              ))}
+            </div>
+            <form onSubmit={sendChat} className="mt-3 flex gap-2 border-t border-slate-900/10 pt-3 dark:border-white/10">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Message managers..."
+                className="flex-1 rounded-xl border border-slate-900/15 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400 dark:border-white/10 dark:bg-black/50 dark:text-white"
+              />
+              <button type="submit" className="rounded-xl bg-amber-400 px-3 py-2 text-black" aria-label="Send message">
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Quick-Bid Dock */}
+      {room.status === 'live' && myParticipant && currentPlayer && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#07090d]/95 p-3 backdrop-blur-xl lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
+            <div className="text-xs text-white">
+              <span className="block font-mono text-amber-300 font-black">â‚¬{hasLeader ? currentHigh : startBid}M</span>
+              <span className="text-[10px] text-zinc-400">Rem: â‚¬{myParticipant.budget_remaining}M Â· {secondsLeft}s</span>
+            </div>
+            <div className="flex gap-1.5">
+              {[1, 5, 10, 25].map((d) => {
+                const amt = hasLeader ? currentHigh + d : startBid + (d === 1 ? 0 : d);
+                const dis = bidding || amt < minNextBid || room.highest_bidder_slot_id === myParticipant.id || myParticipant.budget_remaining < amt;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    disabled={dis}
+                    onClick={() => placeBid(amt)}
+                    className="rounded-lg bg-amber-400 px-2.5 py-2 font-mono text-xs font-black text-black disabled:opacity-35"
+                  >
+                    +{d}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showClubModal && myParticipant && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6">
+          <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-amber-500/35 bg-white p-4 shadow-2xl dark:bg-[#090d16]">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                Switch Club by Division
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowClubModal(false)}
+                className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-black"
+              >
+                <X className="h-3.5 w-3.5" /> Close
+              </button>
+            </div>
+            <DivisionClubPicker
+              clubs={clubs}
+              leagues={leagues}
+              selectedClubId={myParticipant.club_id}
+              onSelectClub={(c) => {
+                handleClubChange(c.id);
+                setShowClubModal(false);
+              }}
+              compact
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
