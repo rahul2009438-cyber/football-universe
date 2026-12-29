@@ -67,7 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen fu-stadium-bg transition-colors duration-200">
+    <div className="min-h-screen overflow-x-clip fu-stadium-bg transition-colors duration-200">
       {/* Global SVG Filters for Anime Illustration Card Engine */}
       <svg width="0" height="0" className="pointer-events-none fixed opacity-0" aria-hidden="true">
         <defs>
@@ -86,24 +86,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-900/10 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-[#07090d]/90">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="rounded-lg border border-slate-900/10 bg-slate-900/5 p-2 text-slate-700 lg:hidden dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+              className="shrink-0 rounded-lg border border-slate-900/10 bg-slate-900/5 p-1.5 text-slate-700 lg:hidden sm:p-2 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
               aria-label="Toggle Menu"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/50 bg-gradient-to-br from-amber-400/25 via-amber-500/10 to-sky-500/20 shadow-[0_0_20px_-4px_rgba(212,175,55,0.55)]">
-                <Compass className="h-5 w-5 text-amber-600 dark:text-amber-300" />
+            <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-500/50 bg-gradient-to-br from-amber-400/25 via-amber-500/10 to-sky-500/20 shadow-[0_0_20px_-4px_rgba(212,175,55,0.55)] sm:h-9 sm:w-9">
+                <Compass className="h-4 w-4 text-amber-600 sm:h-5 sm:w-5 dark:text-amber-300" />
               </div>
-              <div>
-                <span className="block text-sm font-black tracking-wider text-slate-900 sm:text-base dark:text-white">
+              <div className="min-w-0">
+                <span className="block truncate text-xs font-black tracking-wide text-slate-900 sm:text-base sm:tracking-wider dark:text-white">
                   FOOTBALL <span className="text-amber-600 dark:text-amber-400">UNIVERSE</span>
-                  <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black text-amber-700 dark:text-amber-300">
+                  <span className="ml-1 hidden rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black text-amber-700 sm:inline-block dark:text-amber-300">
                     2.0
                   </span>
                 </span>
@@ -137,12 +137,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* Controls: Art Mode, Sound, Theme, Auth */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={toggleArtStyle}
               title={artStyle === 'anime' ? 'Art Style: Anime Illustration (click for Realistic)' : 'Art Style: Realistic Portrait (click for Anime)'}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-900/10 bg-slate-900/5 px-2 py-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-900/10 bg-slate-900/5 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-900/10 sm:px-2 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
             >
               {artStyle === 'anime' ? (
                 <Palette className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
@@ -184,7 +184,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-900/10 bg-slate-900/5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-900/10 bg-slate-900/5 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-900/10 sm:px-2.5 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Sign Out</span>
@@ -193,7 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : (
               <Link
                 href="/auth"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-gradient-to-r from-amber-500/20 to-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-800 transition hover:from-amber-500/30 dark:text-amber-200"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-500/50 bg-gradient-to-r from-amber-500/20 to-amber-400/10 px-2 py-1.5 text-[11px] font-bold text-amber-800 transition hover:from-amber-500/30 sm:gap-1.5 sm:px-3 sm:text-xs dark:text-amber-200"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>Sign In</span>
