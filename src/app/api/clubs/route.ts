@@ -5,7 +5,8 @@ export async function GET(req: NextRequest) {
   try {
     const admin = createAdminClient();
     const { searchParams } = new URL(req.url);
-    const search = (searchParams.get('q') ?? '').trim();
+    const rawSearch = (searchParams.get('q') ?? '').trim();
+    const search = rawSearch.replace(/[,()]/g, ' ').trim();
     const league = (searchParams.get('league') ?? '').trim();
 
     let clubQuery = admin.from('clubs').select('*').order('name');

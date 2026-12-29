@@ -49,7 +49,12 @@ export default function AuthPage() {
         router.refresh();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      const msg = err instanceof Error ? err.message : 'Authentication failed';
+      if (/rate limit/i.test(msg)) {
+        setError('Supabase confirmation email limit reached on free SMTP. Sign in with an existing account or click "Instant Manager Account" below.');
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }

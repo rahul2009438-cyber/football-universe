@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -34,7 +35,7 @@ function slugify(text: string): string {
     .replace(/^-|-$/g, '');
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(req: NextReque|Ý) {
   try {
     const supabase = await createServerSupabaseClient();
     const {
@@ -43,6 +44,8 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Authentication required to import authorized datasets' }, { status: 401 });
     }
+    const rl = checkRateLimit(`import_players:${user.id}`, 15, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
     const body = await req.json();
     const rawItems = Array.isArray(body) ? body : Array.isArray(body?.players) ? body.players : null;
@@ -103,7 +106,7 @@ export async function POST(req: NextRequest) {
         is_retired: p.is_retired,
         era: p.is_retired ? 'modern-legend' : 'active',
         position: p.position,
-        secondary_positions: p.secondary_positimns ?? [],
+        secondary_positions: p.secondary_positions ?? [],
         preferred_foot: p.preferred_foot ?? 'Right',
         club_id: null,
         club_name: p.club_name,

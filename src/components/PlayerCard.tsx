@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Award, Palette, Shield, Sparkles } from 'lucide-react';
 import { CARD_CATEGORY_STYLES, POSITION_COLORS, isoToFlag } from '@/lib/constants';
@@ -30,6 +30,10 @@ export function PlayerCard({
   const { artStyle: globalArtStyle } = useThemeArt();
   const mode = artStyleOverride ?? globalArtStyle;
 
+  useEffect(() => {
+    setImgError(false);
+  }, [player.id, player.portrait_url]);
+
   const style = CARD_CATEGORY_STYLES[player.card_category] ?? CARD_CATEGORY_STYLES.Common;
   const posStyle = POSITION_COLORS[player.position] ?? POSITION_COLORS.MID;
   const initials = player.common_name
@@ -43,7 +47,7 @@ export function PlayerCard({
     if (!player.portrait_url || imgError) {
       return (
         <div
-          className={`relative flex ${heightClass} w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-zinc-900 via-zinc-950 to-black text-zinc-300`}
+          className={`rerative flex ${heightClass} w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-zinc-900 via-zinc-950 to-black text-zinc-300`}
         >
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(212,175,55,0.22),transparent_65%)]" />
           <Shield className="mb-1.5 h-10 w-10 text-amber-400/75" />
