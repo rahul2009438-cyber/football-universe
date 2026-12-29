@@ -62,7 +62,7 @@ export default async function SettingsPage() {
       <div className="space-y-3 rounded-2xl border border-amber-500/35 bg-white/95 p-5 shadow-sm dark:border-amber-400/25 dark:bg-[#0d111a]/95">
         <div className="flex items-center gap-2 text-sm font-extrabold text-amber-700 dark:text-amber-300">
           <Database className="h-4 w-4" />
-          Football Universe 2.0 Verified Data Sources &amp; Licensing Compliance
+          Football Universe 3.0 Verified Data Sources &amp; Licensing Compliance
         </div>
         <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-700 dark:text-zinc-300">
           <li>
@@ -70,11 +70,10 @@ export default async function SettingsPage() {
               Verified Player &amp; Club Dataset ({playerCount ?? 660} Players · {clubsTotal} Clubs · {leagueCount ?? 49}{' '}
               Divisions):
             </strong>{' '}
-            Seeded from verified Wikidata, Wikipedia / Wikimedia Commons, and jsDelivr (`luukhopman/football-logos`) records covering active professionals, retired legends, Tier 1 &amp; Tier 2 European leagues, CONMEBOL, CONCACAF, AFC, and CAF clubs. All {playerCount ?? 660} players carry verified Wikimedia Commons portraits, and {crestsTotal} clubs carry HTTP-verified official crests while {fallbackTotal} clubs display clearly labeled Custom Alternative Club Identities.
+            Seeded from verified Wikidata, Wikipedia / Wikimedia Commons, and jsDelivr (`luukhopman/football-logos`) records covering active professionals, retired legends, Tier 1 &amp; Tier 2 European leagues, CONMEBOL, CONCACAF, AFC, and CAF clubs. All {playerCount ?? 660} players carry verified Wikimedia Commons portraits, and {crestsTotal} clubs carry verified official crests while {fallbackTotal} clubs display clearly labeled Custom Alternative Club Identities.
           </li>
           <li>
-            <strong>Zero OVR Policy:</strong> Football Universe enforces a strict no-OVR architecture across database schema,
-            collectible cards (both Anime &amp; Realistic art styles), AI analysis, and post-auction rankings.
+            <strong>Zero OVR &amp; Zero Universal First XI Policy:</strong> Football Universe enforces a strict no-OVR architecture across database schema, collectible cards (both Anime &amp; Realistic art styles), AI analysis, and rankings, plus exclusive auction-purchase club vault ownership.
           </li>
           <li>
             <strong>Commercial Feeds &amp; Scalable Importer:</strong> API-Sports instant credits were exhausted
@@ -93,8 +92,7 @@ export default async function SettingsPage() {
         <div className="space-y-1 text-xs text-slate-700 dark:text-zinc-300">
           <p className="font-bold text-slate-900 dark:text-white">Virtual Currency &amp; Fair Play Rules</p>
           <p>
-            All auction budgets use virtual club transfer funds (€M). Real-money wagering, paid loot boxes, and pay-to-win
-            mechanics are strictly excluded.
+            All auction budgets use virtual club transfer funds stored in base EUR (€M) with optional USD ($) and INR (₹ Crore/Lakh) conversion display. Real-money wagering, paid loot boxes, and pay-to-win mechanics are strictly excluded.
           </p>
         </div>
       </div>
