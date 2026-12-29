@@ -72,13 +72,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <svg width="0" height="0" className="pointer-events-none fixed opacity-0" aria-hidden="true">
         <defs>
           <filter id="fu-anime-cel" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
-            <feColorMatrix type="saturate" values="1.45" result="sat" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="0.45" result="soft" />
+            <feColorMatrix in="soft" type="saturate" values="1.48" result="sat" />
             <feComponentTransfer in="sat" result="cel">
-              <feFuncR type="discrete" tableValues="0.06 0.28 0.52 0.76 0.96" />
-              <feFuncG type="discrete" tableValues="0.06 0.28 0.52 0.76 0.96" />
-              <feFuncB type="discrete" tableValues="0.08 0.30 0.55 0.78 0.98" />
+              <feFuncR type="discrete" tableValues="0.08 0.22 0.36 0.52 0.68 0.84 0.97" />
+              <feFuncG type="discrete" tableValues="0.08 0.22 0.36 0.52 0.68 0.84 0.97" />
+              <feFuncB type="discrete" tableValues="0.10 0.25 0.40 0.56 0.72 0.86 0.98" />
             </feComponentTransfer>
-            <feBlend in="cel" in2="sat" mode="normal" />
+            <feBlend in="cel" in2="sat" mode="soft-light" />
           </filter>
         </defs>
       </svg>
