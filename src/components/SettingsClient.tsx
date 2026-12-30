@@ -1,9 +1,21 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Banknote, Moon, Palette, RefreshCw, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Banknote, Globe, Languages, LayoutGrid, Moon, Palette, RefreshCw, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useThemeArt } from '@/components/ThemeArtProvider';
 import { CURRENCY_META, type CurrencyCode } from '@/lib/currency';
+import { GLOBAL_REGIONS, SUPPORTED_LANGUAGES } from '@/lib/i18n';
+import type { GlobalRegion, SupportedLanguage } from '@/types/football';
+
+const PANEL_OPTIONS = [
+  { id: 'my_club', label: 'My Club Shortcut' },
+  { id: 'featured_auctions', label: 'Featured Auctions' },
+  { id: 'discover_players', label: 'Discover Players' },
+  { id: 'global_events', label: 'Global Events' },
+  { id: 'community', label: 'Community & Rankings' },
+  { id: 'ai_scout', label: 'AI Scout' },
+  { id: 'recent_activity', label: 'Recent Activity' },
+];
 
 export function SettingsClient() {
   const {
@@ -17,6 +29,14 @@ export function SettingsClient() {
     setSoundVolume,
     currency,
     setCurrency,
+    language,
+    setLanguage,
+    region,
+    setRegion,
+    timeZone,
+    setTimeZone,
+    dashboardPanels,
+    setDashboardPanels,
     fxSnapshot,
     formatExact,
   } = useThemeArt();
@@ -28,6 +48,10 @@ export function SettingsClient() {
     sound_enabled?: boolean;
     sound_volume?: number;
     currency?: CurrencyCode;
+    language?: SupportedLanguage;
+    region?: GlobalRegion;
+    timezone?: string;
+    dashboard_panels?: string[];
   }) {
     setSavedNotice(null);
     try {
@@ -57,6 +81,7 @@ export function SettingsClient() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Currency Conversion Memory */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
           <div className="mb-2 flex items-center justify-between">
             <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-zinc-300">
@@ -95,6 +120,7 @@ export function SettingsClient() {
           </p>
         </div>
 
+        {/* Theme Switch */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
           <p className="mb-2 text-xs font-bold text-slate-700 dark:text-zinc-300">Theme Mode</p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -131,6 +157,7 @@ export function SettingsClient() {
           </div>
         </div>
 
+        {/* Art Style Switch */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
           <p className="mb-2 text-xs font-bold text-slate-700 dark:text-zinc-300">Player Card Art Style</p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -166,6 +193,7 @@ export function SettingsClient() {
           </div>
         </div>
 
+        {/* Sound Settings */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-bold text-slate-700 dark:text-zinc-300">Auction Sound FX</p>
@@ -199,6 +227,103 @@ export function SettingsClient() {
             aria-label="Auction sound volume"
           />
           <p className="mt-1 text-[10px] text-slate-500 dark:text-zinc-400">Volume: {Math.round(soundVolume * 100)}%</p>
+        </div>
+      </div>
+
+      {/* Global Language, Region, Timezone & Dashboard Personalization */}
+      <div className="grid gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-zinc-300">
+            <Languages className="h-3.5 w-3.5 text-sky-500" />
+            Platform Language (i18n)
+          </p>
+          <select
+            value={language}
+            onChange={(e) => {
+              const lang = e.target.value as SupportedLanguage;
+              setLanguage(lang);
+              syncPreferences({ language: lang });
+            }}
+            aria-label="Platform Language"
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-900 dark:border-white/10 dark:bg-black/60 dark:text-white"
+          >
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.nativeLabel} — {l.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-[10px] text-slate-500 dark:text-zinc-400">
+            Supports English (default), Bengali, Hindi, Spanish, French, Portuguese.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-zinc-300">
+            <Globe className="h-3.5 w-3.5 text-emerald-500" />
+            Region &amp; Time Zone
+          </p>
+          <div className="space-y-2">
+            <select
+              value={region}
+              onChange={(e) => {
+                const reg = e.target.value as GlobalRegion;
+                setRegion(reg);
+                syncPreferences({ region: reg });
+              }}
+              aria-label="Preferred Region"
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:border-white/10 dark:bg-black/60 dark:text-white"
+            >
+              {GLOBAL_REGIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={timeZone}
+              onChange={(e) => {
+                setTimeZone(e.target.value);
+                syncPreferences({ timezone: e.target.value });
+              }}
+              aria-label="Preferred Time Zone"
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-800 dark:border-white/10 dark:bg-black/60 dark:text-zinc-200"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-black/40">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-zinc-300">
+            <LayoutGrid className="h-3.5 w-3.5 text-amber-500" />
+            Home Dashboard Panels
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {PANEL_OPTIONS.map((p) => {
+              const active = dashboardPanels.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    const next = active
+                      ? dashboardPanels.filter((x) => x !== p.id)
+                      : [...dashboardPanels, p.id];
+                    if (next.length === 0) return;
+                    setDashboardPanels(next);
+                    syncPreferences({ dashboard_panels: next });
+                  }}
+                  className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                    active
+                      ? 'bg-amber-400 text-black'
+                      : 'border border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
