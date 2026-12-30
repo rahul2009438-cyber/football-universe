@@ -12,15 +12,22 @@ import {
   Medal,
   Plus,
   Shield,
+  Swords,
   Trophy,
   UserCheck,
   UserPlus,
   Users,
 } from 'lucide-react';
+import {
+  ChallengesPanel,
+  FriendsPanel,
+  type ChallengeWithMeta,
+  type FriendsState,
+} from '@/components/community/FriendsChallengesPanels';
 import { POOL_MODE_META } from '@/lib/constants';
 import type { AuctionEventRecord, CommunityFeedItem, PoolMode } from '@/types/football';
 
-type CommunityTab = 'showcases' | 'compare' | 'rankings' | 'events' | 'feed';
+type CommunityTab = 'showcases' | 'friends' | 'challenges' | 'compare' | 'rankings' | 'events' | 'feed';
 
 interface ShowcaseClub {
   user_id: string;
@@ -98,17 +105,37 @@ export default function CommunityPage() {
   const [evDesc, setEvDesc] = useState('');
   const [evPoolMode, setEvPoolMode] = useState<PoolMode>('mixed_universe');
 
+  // Friends Network & Club Challenges & Feed Post state
+  const [friendsData, setFriendsData] = useState<FriendsState>({
+    friends: [],
+    incoming: [],
+    outgoing: [],
+    suggestions: [],
+  });
+  const [challenges, setChallenges] = useState<ChallengeWithMeta[]>([]);
+  const [postTitle, setPostTitle] = useState('');
+  const [postDetail, setPostDetail] = useState('');
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community');
-      const d = await res.json();
+      const [cRes, fRes, chRes] = await Promise.all([
+        fetch('/api/community'),
+        fetch('/api/friends'),
+        fetch('/api/challenges'),
+      ]);
+      const d = await cRes.json();
+      const f = fRes.ok ? await fRes.json() : { friends: [], incoming: [], outgoing: [], suggestions: [] };
+      const ch = chRes.ok ? await chRes.json() : { challenges: [] };
+
       setShowcases(d.showcases ?? []);
       setLeaderboard(d.leaderboard ?? []);
       setEvents(d.events ?? []);
       setFeed(d.feed ?? []);
       setMyFollows(d.myFollows ?? []);
       setProgression(d.myProgression ?? null);
+      setFriendsData(f);
+      setChallenges(ch.challenges ?? []);
       if ((d.showcases ?? []).length >= 1) setClubAId((prev) => prev || d.showcases[0].user_id);
       if ((d.showcases ?? []).length >= 2) setClubBId((prev) => prev || d.showcases[1].user_id);
     } finally {
@@ -221,6 +248,8 @@ export default function CommunityPage() {
       <div className={`${CARD_SURFACE} p-3 flex flex-wrap gap-1.5`}>
         {[
           { id: 'showcases', label: `Club Showcases (${showcases.length})`, icon: Shield },
+          { id: 'friends', label: `Friends Network (${friendsData.friends.length})`, icon: Users },
+          { id: 'challenges', label: `Club Challenges (${challenges.length})`, icon: Swords },
           { id: 'compare', label: 'Friends Comparison', icon: GitCompare },
           { id: 'rankings', label: 'Community Rankings', icon: Trophy },
           { id: 'events', label: `Auction Events (${events.length})`, icon: Calendar },
@@ -313,6 +342,16 @@ export default function CommunityPage() {
                 })
               )}
             </div>
+          )}
+
+          {/* Friends Network Tab (#41) */}
+          {tab === 'friends' && (
+            <FriendsPanel friendsData={friendsData} setStatusMsg={setStatusMsg} onReload={loadData} />
+          )}
+
+          {/* Private Club Challenges Tab (#42) */}
+          {tab === 'challenges' && (
+            <ChallengesPanel challenges={challenges} setStatusMsg={setStatusMsg} onReload={loadData} />
           )}
 
           {/* 2. Friends Club Comparison */}
@@ -543,23 +582,85 @@ export default function CommunityPage() {
                   <Activity className="w-4 h-4 text-sky-500" />
                   Club Announcement Feed
                 </h2>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const r = await fetch('/api/community', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'create_post', title: postTitle, detail: postDetail }),
+                    });
+                    const j = await r.json();
+                    if (!r.ok) {
+                      setStatusMsg(j.error ?? 'Sign in to post updates.');
+                      return;
+                    }
+                    setPostTitle('');
+                    setPostDetail('');
+                    setStatusMsg('Announcement posted to Community Feed!');
+                    void loadData();
+                  }}
+                  className={`${CARD_SURFACE} p-4 space-y-2`}
+                >
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <input
+                      required
+                      value={postTitle}
+                      onChange={(e) => setPostTitle(e.target.value)}
+                      placeholder="Headline (e.g. Completed 4-3-3 XI!)"
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs dark:border-white/10 dark:bg-black/40 dark:text-white"
+                    />
+                    <input
+                      required
+                      value={postDetail}
+                      onChange={(e) => setPostDetail(e.target.value)}
+                      placeholder="Share milestone or auction highlight..."
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs dark:border-white/10 dark:bg-black/40 dark:text-white sm:col-span-2"
+                    />
+                  </div>
+                  <button type="submit" className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-white">
+                    Post Update
+                  </button>
+                </form>
+
                 {feed.length === 0 ? (
                   <div className={`${CARD_SURFACE} p-8 text-sm text-slate-500 dark:text-zinc-400`}>
                     No announcements yet — confirmed signings, club identity updates, and events stream here automatically.
                   </div>
                 ) : (
                   feed.map((item) => (
-                    <div key={item.id} className={`${CARD_SURFACE} p-4 flex items-start justify-between gap-3`}>
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
-                          {item.event_type} · {item.club_name}
+                    <div key={item.id} className={`${CARD_SURFACE} p-4 space-y-2`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                            {item.event_type} · {item.club_name}
+                          </span>
+                          <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-0.5">{item.title}</h3>
+                          <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5">{item.detail}</p>
+                        </div>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {new Date(item.created_at).toLocaleDateString()}
                         </span>
-                        <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-0.5">{item.title}</h3>
-                        <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5">{item.detail}</p>
                       </div>
-                      <span className="text-[10px] text-slate-400 shrink-0">
-                        {new Date(item.created_at).toLocaleDateString()}
-                      </span>
+                      <div className="flex items-center gap-1.5 pt-1">
+                        {(['🔥', '👏', '💎', '🏆'] as const).map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={async () => {
+                              const r = await fetch('/api/community', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'react_post', post_id: item.id, emoji }),
+                              });
+                              if (r.ok) void loadData();
+                            }}
+                            className="rounded-lg border border-slate-200 px-2 py-0.5 text-[11px] hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/10"
+                          >
+                            {emoji} {Number(item.reactions?.[emoji] ?? 0) || ''}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ))
                 )}
