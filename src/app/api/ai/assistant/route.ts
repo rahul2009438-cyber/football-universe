@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { computeExplainableChemistry } from '@/lib/ai/chemistry-engine';
+import { architectSquadFromOwned, scoutPlayersDeterministic } from '@/lib/ai/scout-engine';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -47,6 +48,38 @@ function buildDeterministicAssistantReply(params: {
   const ownedSet = new Set(squadPlayers.map((p) => p.id));
   const budgetCap = remainingBudget ?? 45;
   const chem = computeExplainableChemistry(squadPlayers, formation || '4-3-3');
+
+  // Natural-Language Football Search (Feature #20 + #11)
+  if (
+    q.includes('find ') ||
+    q.includes('search') ||
+    q.includes('wingers') ||
+    q.includes('striker') ||
+    q.includes('goalkeeper') ||
+    q.includes('defender') ||
+    q.includes('midfielder') ||
+    q.includes('scout ')
+  ) {
+    const { matches } = scoutPlayersDeterministic({
+      players: allPlayers,
+      query: question,
+      remainingBudget: remainingBudget ?? undefined,
+      ownedIds: ownedSet,
+      limit: 5,
+    });
+    if (matches.length > 0) {
+      const list = matches
+        .map((m) => `${m.player.common_name} (${m.player.position}, ${m.player.club_name}, ${m.player.is_retired ? 'Legend' : 'Active'}, ref €${m.player.base_auction_value}M)`)
+        .join('; ');
+      return `AI Football Scout found ${matches.length} verified target(s)${remainingBudget !== null ? ` within €${remainingBudget}M remaining budget` : ''}: ${list}.`;
+    }
+    return `No unowned verified players matched "${question}"${remainingBudget !== null ? ` under €${remainingBudget}M` : ''}. Try broadening position or era filters.`;
+  }
+
+  if (q.includes('lineup') || q.includes('architect') || q.includes('starting xi')) {
+    const plan = architectSquadFromOwned(squadPlayers, formation || undefined);
+    return `${plan.explanation} ${plan.starters.filter((s) => s.player).map((s) => `${s.slot_label}: ${s.player?.common_name}`).join(', ')}.`;
+  }
 
   if (q.includes('overspend') || q.includes('spending too much') || q.includes('attacker') || q.includes('budget')) {
     const totalSpent = Object.values(spentByPos).reduce((a, b) => a + b, 0);
