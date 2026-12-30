@@ -36,8 +36,10 @@ async function main() {
     console.log('1. Checking all pages return HTTP 200...');
     const routes = [
       '/',
+      '/network',
       '/discover',
       '/players',
+      '/players/quality',
       '/players/lionel-messi',
       '/club',
       '/vault',
@@ -97,8 +99,8 @@ async function main() {
     assert(d1.userId && d2.userId, 'Demo users created');
     createdUserIds.push(d1.userId, d2.userId);
 
-    const sb1 = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-    const sb2 = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    const sb1 = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_ANON_KEY ?? env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    const sb2 = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_ANON_KEY ?? env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
     const { data: s1, error: e1 } = await sb1.auth.signInWithPassword({ email: d1.email, password: d1.password });
     const { data: s2, error: e2 } = await sb2.auth.signInWithPassword({ email: d2.email, password: d2.password });
     assert(!e1 && s1.session && !e2 && s2.session, 'Both users signed in');
@@ -121,7 +123,7 @@ async function main() {
         .channel(`e2e-ping-${Date.now()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'auction_rooms' }, () => {})
         .subscribe((status) => {
-          if (status === 'SUBSCRED' || status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
             sb1.removeChannel(ch);
             resolve(status);
           }
@@ -520,11 +522,165 @@ async function main() {
     const asstRes = await fetch(`${BASE_URL}/api/ai/assistant`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'Should I save budget for a GK?', formation: '4-3-3', squad_names: [] }),
+      body: JSON.stringify({ message: 'Find active forwards under my remaining budget', formation: '4-3-3', squad_names: [], remaining_budget: 90 }),
     });
     const asstData = await asstRes.json();
-    assert(asstRes.status === 200 && asstData.reply?.length > 10, 'AI Assistant responded cleanly');
+    assert(asstRes.status === 200 && asstData.reply?.length > 10, 'AI Assistant NL search responded cleanly');
     console.log(`   PASS: AI Analysis (${aiData.report.engine}) & Assistant verified with zero OVR.`);
+
+    console.log('7b. Testing Football Universe 5.0 APIs (Network, i18n profile, AI Scout, Market, Data Quality, Friends, Challenges, Notifications)...');
+    const [netRes, dqRes, mktRes] = await Promise.all([
+      fetch(`${BASE_URL}/api/network`),
+      fetch(`${BASE_URL}/api/data-quality`),
+      fetch(`${BASE_URL}/api/players/market?player_id=lionel-messi`),
+    ]);
+    const [netData, dqData, mktData] = await Promise.all([netRes.json(), dqRes.json(), mktRes.json()]);
+    assert(netRes.status === 200 && netData.events?.length >= 6 && netData.countryCommunities?.length >= 10, 'Global Network returned events & countries');
+    assert(dqRes.status === 200 && dqData.players?.total >= 660 && dqData.players?.duplicateCount === 0 && dqData.players?.ovrViolations === 0, 'Data Quality Center verified');
+    assert(mktRes.status === 200 && mktData.internalAuctionStats?.note, 'Player Market Intelligence returned verified stats');
+
+    const scoutRes = await fetch(`${BASE_URL}/api/ai/scout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'search', query: 'Find active forwards under 95M' }),
+    });
+    const scoutData = await scoutRes.json();
+    assert(scoutRes.status === 200 && scoutData.matches?.length > 0, 'AI Scout NL search returned verified players');
+
+    const reportRes = await fetch(`${BASE_URL}/api/ai/scout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'report', player_id: 'lionel-messi' }),
+    });
+    const reportData = await reportRes.json();
+    assert(reportRes.status === 200 && reportData.report?.strengths?.length > 0, 'AI Scouting Report generated');
+
+    const archRes = await fetch(`${BASE_URL}/api/ai/scout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'architect' }),
+    });
+    const archData = await archRes.json();
+    assert(archRes.status === 200 && archData.plan?.recommended_formation, 'AI Squad Architect executed safely (owned-only)');
+
+    // Profile 5.0 country & language preference update
+    const profRes = await fetch(`${BASE_URL}/api/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ country: 'India', is_public: true, preferences: { language: 'en', timezone: 'Asia/Kolkata', region: 'Asia' } }),
+    });
+    assert(profRes.status === 200, 'Profile 5.0 country/language/timezone persisted');
+
+    // Friends Network request + accept + Notification check
+    const frReqRes = await fetch(`${BASE_URL}/api/friends`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'request', target_user_id: d2.userId }),
+    });
+    const frReqData = await frReqRes.json();
+    assert(frReqRes.status === 200 && frReqData.friendship?.id, 'Friend request sent');
+
+    // Negative RLS check: Requester (User 1) CANNOT self-accept pending friend request via anon client
+    const { data: selfAcceptAttempt } = await sb1
+      .from('friendships')
+      .update({ status: 'accepted' })
+      .eq('id', frReqData.friendship.id)
+      .select('id');
+    assert((selfAcceptAttempt ?? []).length === 0, 'RLS must block requester from self-accepting pending friendship');
+
+    // Notifications auth, isolation & CRUD checks
+    const unauthPut = await fetch(`${BASE_URL}/api/notifications`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mark_all: true }),
+    });
+    assert(unauthPut.status === 401, 'Unauthenticated PUT /api/notifications must return 401');
+
+    const emptyPut = await fetch(`${BASE_URL}/api/notifications`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({}),
+    });
+    assert(emptyPut.status === 400, 'Empty PUT /api/notifications must return 400');
+
+    const notifRes = await fetch(`${BASE_URL}/api/notifications`, { headers: { Cookie: cookie2 } });
+    const notifData = await notifRes.json();
+    assert(notifRes.status === 200 && notifData.unreadCount >= 1, 'Friend notification delivered to recipient');
+    const targetNotifId = notifData.notifications[0].id;
+
+    // Cross-user isolation: User 1 cannot read (RLS), mark read (404), or delete (404) User 2 notification
+    const { data: notifLeak } = await sb1.from('notifications').select('id').eq('user_id', d2.userId);
+    assert((notifLeak ?? []).length === 0, 'RLS must block User 1 from reading User 2 notifications');
+
+    const crossPut = await fetch(`${BASE_URL}/api/notifications`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ id: targetNotifId }),
+    });
+    assert(crossPut.status === 404, `Cross-user notification PUT must return 404, got ${crossPut.status}`);
+
+    const crossDel = await fetch(`${BASE_URL}/api/notifications?id=${targetNotifId}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie1 },
+    });
+    assert(crossDel.status === 404, `Cross-user notification DELETE must return 404, got ${crossDel.status}`);
+
+    // Recipient User 2 marks own notification read & deletes it cleanly
+    const ownPut = await fetch(`${BASE_URL}/api/notifications`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ id: targetNotifId }),
+    });
+    assert(ownPut.status === 200, 'Recipient marks own notification read');
+
+    const ownDel = await fetch(`${BASE_URL}/api/notifications?id=${targetNotifId}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie2 },
+    });
+    assert(ownDel.status === 200, 'Recipient deletes own notification');
+
+    const frAccRes = await fetch(`${BASE_URL}/api/friends`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ action: 'respond', friendship_id: frReqData.friendship.id, decision: 'accepted' }),
+    });
+    assert(frAccRes.status === 200 && (await frAccRes.json()).friendship?.status === 'accepted', 'Friend request accepted');
+
+    // Club Challenge create + negative RLS delete check + accept
+    const chCreateRes = await fetch(`${BASE_URL}/api/challenges`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ title: 'E2E Tactical Balance Challenge', challenge_type: 'balanced_xi' }),
+    });
+    const chCreateData = await chCreateRes.json();
+    assert(chCreateRes.status === 200 && chCreateData.challenge?.id, 'Club challenge created');
+
+    const { data: illegalChDel } = await sb2.from('club_challenges').delete().eq('id', chCreateData.challenge.id).select('id');
+    assert((illegalChDel ?? []).length === 0, 'RLS must block non-creator from deleting open club challenge');
+
+    const chAccRes = await fetch(`${BASE_URL}/api/challenges`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ challenge_id: chCreateData.challenge.id }),
+    });
+    assert(chAccRes.status === 200 && (await chAccRes.json()).challenge?.status === 'accepted', 'Club challenge accepted');
+
+    // Community Feed Post + Emoji Reaction
+    const postRes = await fetch(`${BASE_URL}/api/community`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ action: 'create_post', title: 'E2E Milestone', detail: 'Testing 5.0 feed post & reaction' }),
+    });
+    const postData = await postRes.json();
+    assert(postRes.status === 200 && postData.post?.id, 'Community feed post created');
+
+    const feedReactRes = await fetch(`${BASE_URL}/api/community`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ action: 'react_post', post_id: postData.post.id, emoji: '🔥' }),
+    });
+    assert(feedReactRes.status === 200 && (await feedReactRes.json()).reactions?.['🔥'] >= 1, 'Feed post reaction recorded');
+    console.log('   PASS: All Football Universe 5.0 endpoints verified end-to-end.');
 
     console.log('E2E_ALL_PASSED');
   } finally {
@@ -534,6 +690,9 @@ async function main() {
     }
     await admin.from('auction_rooms').delete().like('name', 'E2E Mode %');
     for (const uid of [...new Set(createdUserIds)]) {
+      await admin.from('notifications').delete().eq('user_id', uid);
+      await admin.from('club_challenges').delete().or(`creator_id.eq.${uid},opponent_id.eq.${uid}`);
+      await admin.from('friendships').delete().or(`requester_id.eq.${uid},addressee_id.eq.${uid}`);
       await admin.from('community_feed').delete().eq('user_id', uid);
       await admin.from('manager_follows').delete().or(`follower_user_id.eq.${uid},following_user_id.eq.${uid}`);
       await admin.auth.admin.deleteUser(uid);
