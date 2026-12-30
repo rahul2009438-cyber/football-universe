@@ -43,6 +43,21 @@ const KitPresetSchema = z.object({
   updated_at: z.string(),
 });
 
+const IdentityPresetSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(48),
+  custom_name: z.string().min(2).max(60),
+  primary_color: HexColor,
+  secondary_color: HexColor,
+  accent_color: HexColor,
+  banner_style: z.string().optional(),
+  typography_style: z.string().optional(),
+  stadium_name: z.string().optional(),
+  stadium_theme: z.string().optional(),
+  motto: z.string().optional(),
+  updated_at: z.string(),
+});
+
 const ClubIdentitySchema = z.object({
   base_club_id: z.string().nullable().optional(),
   custom_name: z.string().min(2).max(60),
@@ -56,9 +71,14 @@ const ClubIdentitySchema = z.object({
   away_kit_config: KitSlotSchema.partial().optional(),
   third_kit_config: KitSlotSchema.partial().optional(),
   kit_presets: z.array(KitPresetSchema).max(24).optional(),
+  identity_presets: z.array(IdentityPresetSchema).max(16).optional(),
   is_public: z.boolean().optional(),
   stadium_name: z.string().min(2).max(80).default('Universe Arena'),
   stadium_theme: z.string().min(2).max(40).default('floodlight-arena'),
+  stadium_capacity: z.number().int().min(10000).max(130000).optional(),
+  pitch_pattern: z.enum(['classic_stripes', 'checkered', 'rings', 'modern_cut']).optional(),
+  floodlight_color: HexColor.optional(),
+  atmosphere_level: z.enum(['Electric', 'Fortress', 'Historic', 'Minimal']).optional(),
   banner_style: z.enum(['gradient-clash', 'clean-carbon', 'gold-heritage', 'neon-pitch']).default('gradient-clash'),
   typography_style: z.enum(['modern-sans', 'classic-serif', 'condensed-pro']).default('modern-sans'),
   motto: z.string().max(100).default('Built for Glory'),
@@ -68,6 +88,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const publicUserId = searchParams.get('user_id');
+    const includeHistory = searchParams.get('include_history') === '1';
 
     const admin = createAdminClient();
     if (publicUserId) {
@@ -84,10 +105,76 @@ export async function GET(req: NextRequest) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ identity: null });
+    if (!user) return NextResponse.json({ identity: null, history: [], summary: null });
 
     const { data } = await admin.from('club_identities').select('*').eq('user_id', user.id).maybeSingle();
-    return NextResponse.json({ identity: data ?? null });
+    if (!includeHistory) {
+      return NextResponse.json({ identity: data ?? null });
+    }
+
+    const [{ data: parts }, { data: squads }, { data: feed }, { data: profile }] = await Promise.all([
+      admin.from('room_participants').select('id, room_id, club_name, budget_starting, budget_remaining').eq('user_id', user.id),
+      admin.from('squads').select('id, name, formation, updated_at').eq('user_id', user.id).order('updated_at', { ascending: false }).limit(10),
+      admin.from('community_feed').select('id, event_type, title, detail, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(15),
+      admin.from('profiles').select('achievements, stats, manager_level, reputation_points').eq('id', user.id).maybeSingle(),
+    ]);
+
+    const partIds = (parts ?? []).map((p) => p.id);
+    const { data: purchases } = partIds.length
+      ? await admin
+          .from('purchases')
+          .select('id, price, purchased_at, player:players(common_name, position)')
+          .in('participant_id', partIds)
+          .order('purchased_at', { ascending: false })
+          .limit(20)
+      : { data: [] };
+
+    const history = [
+      ...(purchases ?? []).map((pur) => {
+        const pl = pur.player as unknown as { common_name?: string; position?: string } | null;
+        return {
+          id: `pur-${pur.id}`,
+          type: 'purchase',
+          title: `Signed ${pl?.common_name ?? 'Player'} (${pl?.position ?? 'PRO'})`,
+          detail: `Confirmed auction transfer for €${pur.price}M`,
+          at: pur.purchased_at,
+        };
+      }),
+      ...(squads ?? []).map((sq) => ({
+        id: `sq-${sq.id}`,
+        type: 'squad',
+        title: `Saved Tactical Squad: ${sq.name}`,
+        detail: `Formation ${sq.formation}`,
+        at: sq.updated_at,
+      })),
+      ...(feed ?? []).map((f) => ({
+        id: `fd-${f.id}`,
+        type: f.event_type,
+        title: f.title,
+        detail: f.detail,
+        at: f.created_at,
+      })),
+    ]
+      .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+      .slice(0, 25);
+
+    const totalRemaining = (parts ?? []).reduce((s, p) => s + (p.budget_remaining ?? 0), 0);
+    const totalStarting = (parts ?? []).reduce((s, p) => s + (p.budget_starting ?? 0), 0);
+
+    return NextResponse.json({
+      identity: data ?? null,
+      history,
+      summary: {
+        roomsCount: (parts ?? []).length,
+        purchasesCount: (purchases ?? []).length,
+        squadsCount: (squads ?? []).length,
+        totalRemaining,
+        totalSpent: Math.max(0, totalStarting - totalRemaining),
+        achievements: Array.isArray(profile?.achievements) ? profile.achievements : [],
+        managerLevel: profile?.manager_level ?? 1,
+        reputationPoints: profile?.reputation_points ?? 0,
+      },
+    });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to load club identity' }, { status: 500 });
   }

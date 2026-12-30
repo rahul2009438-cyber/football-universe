@@ -20,6 +20,17 @@ const CommunityPostSchema = z.discriminatedUnion('action', [
     pool_mode: z.enum(['legends_only', 'present_stars', 'mixed_universe', 'classic_random', 'custom']).default('mixed_universe'),
     visibility: z.enum(['public', 'private']).default('public'),
   }),
+  z.object({
+    action: z.literal('create_post'),
+    title: z.string().min(3).max(90),
+    detail: z.string().min(3).max(320),
+    club_name: z.string().min(2).max(60).optional(),
+  }),
+  z.object({
+    action: z.literal('react_post'),
+    post_id: z.string().uuid(),
+    emoji: z.enum(['🔥', '👏', '💎', '🏆']),
+  }),
 ]);
 
 function computeLevel(xp: number): { level: number; title: string; nextLevelXp: number; progressPct: number } {
@@ -78,6 +89,7 @@ export async function GET() {
       if (user && f.follower_user_id === user.id) myFollows.push(f.following_user_id);
     }
 
+    // Aggregate per real authenticated manager (Zero OVR — purely auction achievements & squad building)
     const managerStats = new Map<
       string,
       {
@@ -143,6 +155,7 @@ export async function GET() {
       };
     });
 
+    // Current user progression & Trophy Cabinet
     let myProgression = null;
     if (user) {
       const myStat = managerStats.get(user.id);
@@ -274,6 +287,37 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({ ok: true, event: ev });
+    }
+
+    if (parsed.data.action === 'create_post') {
+      const { data: post, error } = await admin
+        .from('community_feed')
+        .insert({
+          user_id: user.id,
+          event_type: 'milestone',
+          club_name: parsed.data.club_name ?? actorName,
+          title: parsed.data.title.trim(),
+          detail: parsed.data.detail.trim(),
+          reactions: {},
+        })
+        .select()
+        .single();
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: true, post });
+    }
+
+    if (parsed.data.action === 'react_post') {
+      const { data: post } = await admin
+        .from('community_feed')
+        .select('id, reactions')
+        .eq('id', parsed.data.post_id)
+        .maybeSingle();
+      if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+      const current = (post.reactions ?? {}) as Record<string, number>;
+      const next = { ...current, [parsed.data.emoji]: (Number(current[parsed.data.emoji]) || 0) + 1 };
+      const { error } = await admin.from('community_feed').update({ reactions: next }).eq('id', post.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: true, reactions: next });
     }
 
     return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
