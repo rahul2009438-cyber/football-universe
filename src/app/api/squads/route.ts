@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -42,6 +43,24 @@ export async function GET(req: NextRequest) {
 
     const admin = createAdminClient();
     if (roomId && participantId) {
+      const { data: rm } = await admin
+        .from('auction_rooms')
+        .select('id, visibility, host_user_id')
+        .eq('id', roomId)
+        .maybeSingle();
+      if (rm?.visibility === 'private') {
+        const { data: member } = user
+          ? await admin
+              .from('room_participants')
+              .select('id')
+              .eq('room_id', roomId)
+              .eq('user_id', user.id)
+              .maybeSingle()
+          : { data: null };
+        if (!user || (rm.host_user_id !== user.id && !member)) {
+          return NextResponse.json({ error: 'Private room squad access restricted' }, { status: 403 });
+        }
+      }
       const { data: squad } = await admin
         .from('squads')
         .select('*')
@@ -75,6 +94,9 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'Sign in required to save squad setups' }, { status: 401 });
     }
 
+    const rl = checkRateLimit(`squad_save:${user.id}`, 40, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
+
     const body = await req.json();
     const parsed = SaveSquadSchema.safeParse(body);
     if (!parsed.success) {
@@ -97,11 +119,14 @@ export async function PUT(req: NextRequest) {
     if (parsed.data.participant_id) {
       const { data: part } = await admin
         .from('room_participants')
-        .select('id, user_id')
+        .select('id, user_id, room_id')
         .eq('id', parsed.data.participant_id)
         .maybeSingle();
       if (!part || part.user_id !== user.id) {
         return NextResponse.json({ error: 'You cannot modify another manager squad' }, { status: 403 });
+      }
+      if (parsed.data.room_id && part.room_id !== parsed.data.room_id) {
+        return NextResponse.json({ error: 'Participant does not belong to specified room' }, { status: 403 });
       }
       if (requestedIds.length > 0) {
         const { data: ownedRows } = await admin

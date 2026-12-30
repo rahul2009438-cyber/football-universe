@@ -14,7 +14,7 @@ export default async function ShareableClubProfilePage({ params }: { params: Pro
   const admin = createAdminClient();
 
   const [{ data: profile }, { data: identityData }, { data: participants }, { data: squads }] = await Promise.all([
-    admin.from('profiles').select('id, username, display_name, bio, preferred_club_id').eq('id', id).maybeSingle(),
+    admin.from('profiles').select('id, username, display_name, bio, preferred_club_id, is_public').eq('id', id).maybeSingle(),
     admin.from('club_identities').select('*').eq('user_id', id).maybeSingle(),
     admin.from('room_participants').select('id, club_name, club_id, budget_starting, budget_remaining').eq('user_id', id),
     admin.from('squads').select('*').eq('user_id', id).order('updated_at', { ascending: false }).limit(1),
@@ -32,7 +32,7 @@ export default async function ShareableClubProfilePage({ params }: { params: Pro
     );
   }
 
-  if (identity && identity.is_public === false) {
+  if ((identity && identity.is_public === false) || (!identity && profile?.is_public === false)) {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-amber-500/30 bg-amber-500/10 p-8 text-center">
         <Shield className="mx-auto mb-2 h-8 w-8 text-amber-400" />

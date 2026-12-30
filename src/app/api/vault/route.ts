@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export async function GET(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`vault_get:${getClientIp(req)}`, 90, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
+
     const supabase = await createServerSupabaseClient();
     const {
       data: { user },
@@ -16,6 +20,7 @@ export async function GET(req: NextRequest) {
 
     const admin = createAdminClient();
 
+    // 1. Player Ownership Search across public & participating rooms
     if (ownershipQ.length >= 2) {
       const { data: matchedPlayers } = await admin
         .from('players')
@@ -73,6 +78,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ownershipResults });
     }
 
+    // 2. Room-wide Club Squad Dashboard (all 10 clubs + their purchased vaults)
     if (roomCode) {
       const { data: room } = await admin.from('auction_rooms').select('*').eq('room_code', roomCode).maybeSingle();
       if (!room) return NextResponse.json({ error: 'Room not found' }, { status: 404 });
@@ -86,6 +92,16 @@ export async function GET(req: NextRequest) {
           .order('purchased_at', { ascending: false }),
       ]);
 
+      if (room.visibility === 'private') {
+        const isMember = Boolean(
+          user &&
+            (room.host_user_id === user.id || (participants ?? []).some((p) => p.user_id === user.id)),
+        );
+        if (!isMember) {
+          return NextResponse.json({ error: 'Private auction room vault requires membership' }, { status: 403 });
+        }
+      }
+
       const safeParts = (participants ?? []).map((p) => ({
         ...p,
         auto_bid_max: null,
@@ -97,20 +113,21 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // 3. Individual Manager Club Vaults across all joined auction rooms (supports public share when targetUserId provided)
     const effectiveUserId = targetUserId || user?.id;
     if (!effectiveUserId) {
       return NextResponse.json({ signedIn: false, vaults: [], allPurchases: [], shareableIdentity: null });
     }
 
-    if (targetUserId && targetUserId !== user?.id) {
-      const { data: pubIdentity } = await admin
-        .from('club_identities')
-        .select('*')
-        .eq('user_id', targetUserId)
-        .eq('is_public', true)
-        .maybeSingle();
-      const { data: prof } = await admin.from('profiles').select('id, display_name, username, bio, preferred_club_id').eq('id', targetUserId).maybeSingle();
-      if (!pubIdentity && !prof) {
+    const viewingOtherUser = Boolean(targetUserId && targetUserId !== user?.id);
+    if (viewingOtherUser && targetUserId) {
+      const [{ data: anyIdentity }, { data: prof }] = await Promise.all([
+        admin.from('club_identities').select('is_public').eq('user_id', targetUserId).maybeSingle(),
+        admin.from('profiles').select('id, is_public').eq('id', targetUserId).maybeSingle(),
+      ]);
+      const explicitlyPrivate =
+        anyIdentity?.is_public === false || (!anyIdentity && prof?.is_public === false);
+      if (explicitlyPrivate || (!anyIdentity && !prof)) {
         return NextResponse.json({ error: 'Club profile not found or private' }, { status: 404 });
       }
     }
@@ -134,9 +151,15 @@ export async function GET(req: NextRequest) {
     ]);
 
     const roomMap = new Map((rooms ?? []).map((r) => [r.id, r]));
-    const vaults = (myParts ?? []).map((part) => {
+    const visibleParts = (myParts ?? []).filter((part) => {
+      if (!viewingOtherUser) return true;
+      const r = roomMap.get(part.room_id);
+      return r?.visibility === 'public';
+    });
+    const visiblePartIds = new Set(visibleParts.map((p) => p.id));
+    const vaults = visibleParts.map((part) => {
       const room = roomMap.get(part.room_id);
-      const roomPurchases = (purchases ?? []).filter((p) => p.participant_id === part.id);
+      const roomPurchases = (purchases ?? []).filter((p) => p.participant_id === part.id && visiblePartIds.has(p.participant_id));
       const prices = roomPurchases.map((p) => p.price);
       const totalSpent = prices.reduce((s, v) => s + v, 0);
       return {
@@ -161,7 +184,7 @@ export async function GET(req: NextRequest) {
       profile: profile ?? null,
       identity: identity ?? null,
       vaults,
-      allPurchases: purchases ?? [],
+      allPurchases: (purchases ?? []).filter((p) => visiblePartIds.has(p.participant_id)),
     });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Vault lookup failed' }, { status: 500 });
