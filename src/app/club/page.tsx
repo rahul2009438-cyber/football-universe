@@ -2,20 +2,34 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Globe, MapPin, Shield, Sparkles, Trophy } from 'lucide-react';
+import { Award, CheckCircle2, Download, Globe, MapPin, Shield, Sparkles, Trophy } from 'lucide-react';
 import { ClubCrest } from '@/components/ClubCrest';
+import { ClubStadiumTimelineSection } from '@/components/club/ClubStadiumTimelineSection';
 import { countryToFlag, DivisionClubPicker } from '@/components/DivisionClubPicker';
 import { KitCustomizer, KitSvgPreview } from '@/components/KitCustomizer';
+import { useThemeArt } from '@/components/ThemeArtProvider';
 import { defaultKitForClub } from '@/lib/kits';
 import { createClient } from '@/lib/supabase/client';
-import type { Club, ClubIdentity, KitPreset, KitSlotConfig, League } from '@/types/football';
+import type { Club, ClubIdentity, ClubIdentityPreset, KitPreset, KitSlotConfig, League } from '@/types/football';
 
 export default function ClubPage() {
+  const { formatPrice, formatLocalTime } = useThemeArt();
   const [clubs, setClubs] = useState<Club[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [selectedClub, setSelectedClub] = useState<Club | null>(null);
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
+  const [summary, setSummary] = useState<{
+    roomsCount: number;
+    purchasesCount: number;
+    squadsCount: number;
+    totalRemaining: number;
+    totalSpent: number;
+    achievements: string[];
+    managerLevel: number;
+    reputationPoints: number;
+  } | null>(null);
+  const [history, setHistory] = useState<{ id: string; type: string; title: string; detail: string; at: string }[]>([]);
 
   const [customName, setCustomName] = useState('Real Madrid');
   const [primaryColor, setPrimaryColor] = useState('#FFFFFF');
@@ -27,9 +41,15 @@ export default function ClubPage() {
     third: defaultKitForClub('third', null, { p: '#FFFFFF', s: '#D4AF37', a: '#1D4ED8' }),
   });
   const [presets, setPresets] = useState<KitPreset[]>([]);
+  const [identityPresets, setIdentityPresets] = useState<ClubIdentityPreset[]>([]);
+  const [presetNameInput, setPresetNameInput] = useState('');
   const [isPublic, setIsPublic] = useState(true);
   const [stadiumName, setStadiumName] = useState('Santiago Bernabéu');
   const [stadiumTheme, setStadiumTheme] = useState('floodlight-arena');
+  const [stadiumCapacity, setStadiumCapacity] = useState(65000);
+  const [pitchPattern, setPitchPattern] = useState<'classic_stripes' | 'checkered' | 'rings' | 'modern_cut'>('classic_stripes');
+  const [floodlightColor, setFloodlightColor] = useState('#F59E0B');
+  const [atmosphereLevel, setAtmosphereLevel] = useState<'Electric' | 'Fortress' | 'Historic' | 'Minimal'>('Electric');
   const [bannerStyle, setBannerStyle] = useState<'gradient-clash' | 'clean-carbon' | 'gold-heritage' | 'neon-pitch'>('gradient-clash');
   const [typographyStyle, setTypographyStyle] = useState<'modern-sans' | 'classic-serif' | 'condensed-pro'>('modern-sans');
   const [motto, setMotto] = useState('Built for Glory');
@@ -42,7 +62,7 @@ export default function ClubPage() {
 
     Promise.all([
       fetch('/api/clubs').then((r) => r.json()),
-      fetch('/api/club-identity')
+      fetch('/api/club-identity?include_history=1')
         .then((r) => r.json())
         .catch(() => ({ identity: null })),
     ])
@@ -50,6 +70,8 @@ export default function ClubPage() {
         const fetchedClubs: Club[] = clubData.clubs ?? [];
         setClubs(fetchedClubs);
         setLeagues(clubData.leagues ?? []);
+        if (idData?.summary) setSummary(idData.summary);
+        if (Array.isArray(idData?.history)) setHistory(idData.history);
 
         const id: ClubIdentity | null = idData?.identity ?? null;
         if (id) {
@@ -61,6 +83,25 @@ export default function ClubPage() {
           setAccentColor(id.accent_color);
           setStadiumName(id.stadium_name);
           setStadiumTheme(id.stadium_theme);
+          if (id.stadium_capacity) setStadiumCapacity(id.stadium_capacity);
+          if (
+            id.pitch_pattern === 'classic_stripes' ||
+            id.pitch_pattern === 'checkered' ||
+            id.pitch_pattern === 'rings' ||
+            id.pitch_pattern === 'modern_cut'
+          ) {
+            setPitchPattern(id.pitch_pattern);
+          }
+          if (id.floodlight_color) setFloodlightColor(id.floodlight_color);
+          if (
+            id.atmosphere_level === 'Electric' ||
+            id.atmosphere_level === 'Fortress' ||
+            id.atmosphere_level === 'Historic' ||
+            id.atmosphere_level === 'Minimal'
+          ) {
+            setAtmosphereLevel(id.atmosphere_level);
+          }
+          if (Array.isArray(id.identity_presets)) setIdentityPresets(id.identity_presets);
           if (
             id.banner_style === 'gradient-clash' ||
             id.banner_style === 'clean-carbon' ||
@@ -120,7 +161,11 @@ export default function ClubPage() {
     setStatusMsg(null);
   }
 
-  async function persistIdentityAndKits(nextPresets = presets, nextKits = kits) {
+  async function persistIdentityAndKits(
+    nextPresets = presets,
+    nextKits = kits,
+    nextIdentityPresets = identityPresets,
+  ) {
     setSaving(true);
     setStatusMsg(null);
     try {
@@ -143,9 +188,14 @@ export default function ClubPage() {
           away_kit_config: nextKits.away,
           third_kit_config: nextKits.third,
           kit_presets: nextPresets,
+          identity_presets: nextIdentityPresets,
           is_public: isPublic,
           stadium_name: stadiumName,
           stadium_theme: stadiumTheme,
+          stadium_capacity: stadiumCapacity,
+          pitch_pattern: pitchPattern,
+          floodlight_color: floodlightColor,
+          atmosphere_level: atmosphereLevel,
           banner_style: bannerStyle,
           typography_style: typographyStyle,
           motto,
@@ -153,12 +203,66 @@ export default function ClubPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not save club identity & kits');
-      setStatusMsg('Club identity, custom Home/Away/Third kits & presets saved to Supabase!');
+      setStatusMsg('Club identity, stadium presentation, custom kits & presets saved!');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Sign in first to save your club identity and kits.');
     } finally {
       setSaving(false);
     }
+  }
+
+  function exportClubPresentationPng() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1040;
+    canvas.height = 560;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const g = ctx.createLinearGradient(0, 0, 1040, 560);
+    g.addColorStop(0, '#070b14');
+    g.addColorStop(1, primaryColor);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 1040, 560);
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.72)';
+    ctx.fillRect(24, 24, 992, 512);
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(24, 24, 992, 512);
+
+    ctx.fillStyle = accentColor;
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('FOOTBALL UNIVERSE 5.0 · CLUB PRESENTATION STUDIO', 56, 74);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 48px sans-serif';
+    ctx.fillText(customName || 'Custom Club', 56, 146);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'italic 22px sans-serif';
+    ctx.fillText(`"${motto}"`, 56, 190);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(
+      `Home Stadium: ${stadiumName} (${stadiumCapacity.toLocaleString()} seats · ${atmosphereLevel})`,
+      56,
+      250,
+    );
+    ctx.fillText(
+      `Signings: ${summary?.purchasesCount ?? 0} · Vault Remaining: €${summary?.totalRemaining ?? 0}M · Level ${summary?.managerLevel ?? 1}`,
+      56,
+      292,
+    );
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(`Kit Palette: Primary ${primaryColor} · Secondary ${secondaryColor} · Accent ${accentColor}`, 56, 354);
+    ctx.fillText('Zero Synthetic OVR Policy · Authentic Auction Club Profile', 56, 492);
+
+    const a = document.createElement('a');
+    a.download = `${(customName || 'club').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-presentation.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+    setStatusMsg('Club Presentation Studio PNG exported!');
   }
 
   function handleResetSlot(slot: 'home' | 'away' | 'third') {
@@ -374,11 +478,48 @@ export default function ClubPage() {
             <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="accent-amber-400" />
             Public Shareable Club Profile
           </label>
-          <button type="submit" disabled={saving} className="rounded-xl bg-amber-400 py-2 px-4 text-xs font-extrabold text-black">
+          <button type="submit" disabled={saving} className="rounded-xl bg-amber-400 py-2 text-xs font-extrabold text-black">
             {saving ? 'Saving...' : 'Save Club Branding'}
           </button>
         </div>
       </form>
+
+      {/* Club Command Center 2.0 KPI Bar */}
+      {summary && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-[#0d111a]">
+            <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-zinc-400">Signed Players</p>
+            <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{summary.purchasesCount}</p>
+            <p className="text-[10px] text-slate-400">Across {summary.roomsCount} room(s)</p>
+          </div>
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+            <p className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">Vault Remaining</p>
+            <p className="mt-1 text-xl font-black text-emerald-800 dark:text-emerald-200">{formatPrice(summary.totalRemaining)}</p>
+            <p className="text-[10px] text-emerald-700/75 dark:text-emerald-300/75">Spent {formatPrice(summary.totalSpent)}</p>
+          </div>
+          <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3.5">
+            <p className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300">Saved Squads</p>
+            <p className="mt-1 text-xl font-black text-sky-900 dark:text-sky-200">{summary.squadsCount}</p>
+            <Link href="/squad" className="text-[10px] font-bold text-sky-600 hover:underline dark:text-sky-300">Open Tactical Lab →</Link>
+          </div>
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5">
+            <p className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">Progression &amp; Rep</p>
+            <p className="mt-1 text-xl font-black text-amber-900 dark:text-amber-200">Lv.{summary.managerLevel} · {summary.reputationPoints}</p>
+            <p className="text-[10px] text-amber-700/75 dark:text-amber-300/75">{summary.achievements.length} badge(s) earned</p>
+          </div>
+          <button
+            type="button"
+            onClick={exportClubPresentationPng}
+            className="flex flex-col items-start justify-between rounded-2xl border border-purple-500/35 bg-purple-500/10 p-3.5 text-left transition hover:bg-purple-500/20"
+          >
+            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-purple-700 dark:text-purple-300">
+              <Download className="h-3.5 w-3.5" /> Presentation Studio
+            </span>
+            <span className="text-sm font-black text-slate-900 dark:text-white">Export Club PNG</span>
+            <span className="text-[10px] text-purple-700/80 dark:text-purple-300/80">Branded crest &amp; stadium card</span>
+          </button>
+        </div>
+      )}
 
       {/* Club Command Center Quick Links */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -395,6 +536,44 @@ export default function ClubPage() {
           Trophy Cabinet &amp; Showcase →
         </Link>
       </div>
+
+      {/* #26 Club Stadium Identity + #27 Saved Identity Presets + #29 Club History Timeline */}
+      <ClubStadiumTimelineSection
+        stadiumName={stadiumName}
+        stadiumTheme={stadiumTheme}
+        stadiumCapacity={stadiumCapacity}
+        setStadiumCapacity={setStadiumCapacity}
+        pitchPattern={pitchPattern}
+        setPitchPattern={setPitchPattern}
+        floodlightColor={floodlightColor}
+        atmosphereLevel={atmosphereLevel}
+        setAtmosphereLevel={setAtmosphereLevel}
+        accentColor={accentColor}
+        customName={customName}
+        primaryColor={primaryColor}
+        secondaryColor={secondaryColor}
+        bannerStyle={bannerStyle}
+        typographyStyle={typographyStyle}
+        motto={motto}
+        presetNameInput={presetNameInput}
+        setPresetNameInput={setPresetNameInput}
+        identityPresets={identityPresets}
+        setIdentityPresets={setIdentityPresets}
+        presets={presets}
+        kits={kits}
+        onSavePresetAndPersist={(next) => persistIdentityAndKits(presets, kits, next)}
+        onLoadIdentityPreset={(ip) => {
+          setCustomName(ip.custom_name);
+          setPrimaryColor(ip.primary_color);
+          setSecondaryColor(ip.secondary_color);
+          setAccentColor(ip.accent_color);
+          if (ip.stadium_name) setStadiumName(ip.stadium_name);
+          if (ip.motto) setMotto(ip.motto);
+          setStatusMsg(`Loaded identity preset "${ip.name}".`);
+        }}
+        history={history}
+        formatLocalTime={formatLocalTime}
+      />
 
       {/* Hierarchical World Club Browser */}
       {loading ? (
