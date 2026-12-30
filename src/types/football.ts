@@ -348,6 +348,24 @@ export interface KitSlotConfig {
   showCrest: boolean;
 }
 
+export type SupportedLanguage = 'en' | 'bn' | 'hi' | 'es' | 'fr' | 'pt';
+export type GlobalRegion = 'Global' | 'Europe' | 'South America' | 'Asia' | 'North America' | 'Africa' | 'Oceania';
+
+export interface ClubIdentityPreset {
+  id: string;
+  name: string;
+  custom_name: string;
+  primary_color: string;
+  secondary_color: string;
+  accent_color: string;
+  banner_style?: string;
+  typography_style?: string;
+  stadium_name?: string;
+  stadium_theme?: string;
+  motto?: string;
+  updated_at: string;
+}
+
 export interface KitPreset {
   id: string;
   name: string;
@@ -371,11 +389,16 @@ export interface ClubIdentity {
   away_kit_config?: Partial<KitSlotConfig>;
   third_kit_config?: Partial<KitSlotConfig>;
   kit_presets?: KitPreset[];
+  identity_presets?: ClubIdentityPreset[];
   is_public?: boolean;
   banner_style?: string;
   typography_style?: string;
   stadium_name: string;
   stadium_theme: string;
+  stadium_capacity?: number;
+  pitch_pattern?: string;
+  floodlight_color?: string;
+  atmosphere_level?: string;
   motto: string;
 }
 
@@ -408,6 +431,12 @@ export interface AuctionEventRecord {
   status: 'open' | 'active' | 'completed';
   max_rounds: number;
   starts_at: string | null;
+  ends_at?: string | null;
+  region?: string;
+  language?: string;
+  theme_tag?: string;
+  rules?: Record<string, unknown>;
+  featured?: boolean;
   created_at: string;
 }
 
@@ -418,6 +447,42 @@ export interface CommunityFeedItem {
   club_name: string;
   title: string;
   detail: string;
+  metadata?: Record<string, unknown>;
+  reactions?: Record<string, number>;
+  created_at: string;
+}
+
+export interface FriendshipRecord {
+  id: string;
+  requester_id: string;
+  addressee_id: string;
+  status: 'pending' | 'accepted' | 'declined';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClubChallengeRecord {
+  id: string;
+  creator_id: string;
+  opponent_id: string | null;
+  title: string;
+  description: string;
+  challenge_type: 'budget_efficiency' | 'chem_synergy' | 'legends_build' | 'u23_showcase' | 'balanced_xi';
+  rules: Record<string, unknown>;
+  creator_room_code: string | null;
+  opponent_room_code: string | null;
+  status: 'open' | 'accepted' | 'completed';
+  created_at: string;
+}
+
+export interface NotificationRecord {
+  id: string;
+  user_id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link_url: string | null;
+  is_read: boolean;
   metadata?: Record<string, unknown>;
   created_at: string;
 }
