@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRightLeft, BrainCircuit, Gavel, MessageSquare, Send, Sparkles, Target, Vault } from 'lucide-react';
+import { ArrowRightLeft, BrainCircuit, Compass, FileText, Gavel, LayoutGrid, MessageSquare, Search, Send, Sparkles, Target, Vault } from 'lucide-react';
 import { useThemeArt } from '@/components/ThemeArtProvider';
 import type { Player, PurchaseRecord, RoomParticipant, SquadAnalysisReport, SquadRecord } from '@/types/football';
 
@@ -25,8 +25,32 @@ interface SquadSelectionMeta {
 
 export default function AIManagerPage() {
   const { formatPrice } = useThemeArt();
-  const [tab, setTab] = useState<'analysis' | 'compare' | 'assistant'>('analysis');
+  const [tab, setTab] = useState<'analysis' | 'scout' | 'compare' | 'assistant'>('analysis');
   const [ownedVaultPlayers, setOwnedVaultPlayers] = useState<Player[]>([]);
+  const [scoutQuery, setScoutQuery] = useState('Find active left wingers under my remaining budget');
+  const [scoutPosition, setScoutPosition] = useState<'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD'>('ALL');
+  const [scoutEra, setScoutEra] = useState<'all' | 'active' | 'retired'>('all');
+  const [scoutLoading, setScoutLoading] = useState(false);
+  const [scoutMatches, setScoutMatches] = useState<
+    { player: Player; why_matched: string; data_confidence: 'High' | 'Medium'; fits_budget: boolean }[]
+  >([]);
+  const [scoutBudgetApplied, setScoutBudgetApplied] = useState<number | null>(null);
+  const [scoutingReport, setScoutingReport] = useState<{
+    player_name: string;
+    position: string;
+    strengths: string[];
+    limitations: string[];
+    position_suitability: string[];
+    data_confidence: string;
+    verified_evidence: string[];
+  } | null>(null);
+  const [architectPlan, setArchitectPlan] = useState<{
+    recommended_formation: string;
+    starters: { slot_label: string; role: string; player: Player | null }[];
+    bench: Player[];
+    unassigned_slots: number;
+    explanation: string;
+  } | null>(null);
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [selectedRoomCode, setSelectedRoomCode] = useState<string>('');
   const [roomParticipants, setRoomParticipants] = useState<RoomParticipant[]>([]);
@@ -236,6 +260,7 @@ export default function AIManagerPage() {
         <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-black/40">
           {[
             { id: 'analysis', label: 'Squad Analysis', icon: Sparkles },
+            { id: 'scout', label: 'AI Scout & Architect', icon: Compass },
             { id: 'compare', label: 'Compare Squads', icon: ArrowRightLeft },
             { id: 'assistant', label: 'AI Football Assistant', icon: MessageSquare },
           ].map((t) => {
@@ -259,7 +284,7 @@ export default function AIManagerPage() {
         </div>
       </div>
 
-      {tab !== 'assistant' && rooms.length === 0 && !savedSquad ? (
+      {tab !== 'assistant' && tab !== 'scout' && rooms.length === 0 && !savedSquad ? (
         <div className="rounded-3xl border border-dashed border-amber-500/40 bg-white/95 p-10 text-center dark:bg-[#0d111a]/95">
           <Vault className="mx-auto mb-3 h-10 w-10 text-amber-400" />
           <h2 className="text-lg font-black text-slate-900 dark:text-white">No Auction Club Vaults Available Yet</h2>
@@ -271,7 +296,7 @@ export default function AIManagerPage() {
           </Link>
         </div>
       ) : (
-        tab !== 'assistant' && (
+        tab !== 'assistant' && tab !== 'scout' && (
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-white/10 dark:bg-[#0d111a]/90">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -449,6 +474,197 @@ export default function AIManagerPage() {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {tab === 'scout' && (
+        <div className="space-y-6">
+          {/* AI Natural Language Scout & Multi-Filter Search */}
+          <div className="rounded-2xl border border-emerald-500/30 bg-white/95 p-5 shadow-sm dark:bg-[#0d111a]/95">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-black text-slate-900 dark:text-white">
+                  <Search className="h-4 w-4 text-emerald-500" /> AI Football Scout &amp; Natural-Language Search
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  Searches verified active &amp; legendary players with zero fabricated stats and deterministic offline fallback.
+                  {scoutBudgetApplied !== null && ` Applied remaining room budget: ${formatPrice(scoutBudgetApplied)}.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  setScoutLoading(true);
+                  try {
+                    const res = await fetch('/api/ai/scout', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'architect', room_code: selectedRoomCode !== 'SAVED' ? selectedRoomCode : undefined }),
+                    });
+                    const d = await res.json();
+                    if (d.plan) setArchitectPlan(d.plan);
+                  } finally {
+                    setScoutLoading(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-extrabold text-white"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" /> Run AI Squad Architect (Owned Only)
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setScoutLoading(true);
+                setScoutingReport(null);
+                try {
+                  const res = await fetch('/api/ai/scout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      action: 'search',
+                      query: scoutQuery,
+                      room_code: selectedRoomCode !== 'SAVED' ? selectedRoomCode : undefined,
+                      filters: { position: scoutPosition, era: scoutEra },
+                    }),
+                  });
+                  const d = await res.json();
+                  setScoutMatches(d.matches ?? []);
+                  setScoutBudgetApplied(d.remainingBudgetApplied ?? null);
+                } finally {
+                  setScoutLoading(false);
+                }
+              }}
+              className="mt-4 grid gap-2 sm:grid-cols-6"
+            >
+              <input
+                type="text"
+                value={scoutQuery}
+                onChange={(e) => setScoutQuery(e.target.value)}
+                placeholder='e.g. "Find active left wingers under my remaining budget"'
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900 dark:border-white/10 dark:bg-black/50 dark:text-white sm:col-span-3"
+              />
+              <select
+                value={scoutPosition}
+                onChange={(e) => setScoutPosition(e.target.value as typeof scoutPosition)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold dark:border-white/10 dark:bg-black/50 dark:text-white"
+              >
+                <option value="ALL">All Positions</option>
+                <option value="GK">GK</option>
+                <option value="DEF">DEF</option>
+                <option value="MID">MID</option>
+                <option value="FWD">FWD</option>
+              </select>
+              <select
+                value={scoutEra}
+                onChange={(e) => setScoutEra(e.target.value as typeof scoutEra)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold dark:border-white/10 dark:bg-black/50 dark:text-white"
+              >
+                <option value="all">Active + Legends</option>
+                <option value="active">Active Only</option>
+                <option value="retired">Legends Only</option>
+              </select>
+              <button
+                type="submit"
+                disabled={scoutLoading}
+                className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-black disabled:opacity-50"
+              >
+                {scoutLoading ? 'Scouting...' : 'Scout Players'}
+              </button>
+            </form>
+
+            {scoutMatches.length > 0 && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {scoutMatches.map((m) => (
+                  <div key={m.player.id} className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs dark:border-white/10 dark:bg-black/40">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <Link href={`/players/${m.player.id}`} className="font-black text-slate-900 hover:underline dark:text-white">
+                          {m.player.common_name}
+                        </Link>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">{m.why_matched}</p>
+                      </div>
+                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {formatPrice(m.player.base_auction_value)}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between text-[10px]">
+                      <span className="text-slate-500">Confidence: <strong>{m.data_confidence}</strong></span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const r = await fetch('/api/ai/scout', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'report', player_id: m.player.id }),
+                          });
+                          const d = await r.json();
+                          if (d.report) setScoutingReport(d.report);
+                        }}
+                        className="inline-flex items-center gap-1 font-bold text-amber-600 hover:underline dark:text-amber-300"
+                      >
+                        <FileText className="h-3 w-3" /> Full Scouting Report
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {scoutingReport && (
+              <div className="mt-4 rounded-2xl border border-amber-400/35 bg-amber-400/5 p-4 text-xs">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    AI Scouting Report: {scoutingReport.player_name} ({scoutingReport.position})
+                  </h3>
+                  <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                    Data Confidence: {scoutingReport.data_confidence}
+                  </span>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <p className="font-bold text-emerald-600 dark:text-emerald-300">Strengths</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-slate-700 dark:text-zinc-300">
+                      {scoutingReport.strengths.map((s, idx) => <li key={idx}>{s}</li>)}
+                    </ul>
+                  </div>
+                  <div>
+                    <p className="font-bold text-amber-600 dark:text-amber-300">Limitations</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-slate-700 dark:text-zinc-300">
+                      {scoutingReport.limitations.map((s, idx) => <li key={idx}>{s}</li>)}
+                    </ul>
+                  </div>
+                  <div>
+                    <p className="font-bold text-sky-600 dark:text-sky-300">Verified Evidence &amp; Fit</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-slate-700 dark:text-zinc-300">
+                      {scoutingReport.verified_evidence.map((s, idx) => <li key={idx}>{s}</li>)}
+                    </ul>
+                    <p className="mt-1 text-[10px] text-slate-500">Formations: {scoutingReport.position_suitability.join(', ')}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {architectPlan && (
+              <div className="mt-4 rounded-2xl border border-sky-500/35 bg-sky-500/5 p-4 text-xs">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  AI Squad Architect — Recommended {architectPlan.recommended_formation} (Owned Players Only)
+                </h3>
+                <p className="mt-1 text-slate-600 dark:text-zinc-300">{architectPlan.explanation}</p>
+                {architectPlan.starters.length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {architectPlan.starters.map((st, idx) => (
+                      <div key={idx} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 dark:border-white/10 dark:bg-black/40">
+                        <span className="text-[10px] font-bold text-sky-600 dark:text-sky-300">{st.slot_label} ({st.role})</span>
+                        <p className="font-bold text-slate-900 dark:text-white">{st.player ? st.player.common_name : 'Open Slot'}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
