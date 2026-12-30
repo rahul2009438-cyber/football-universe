@@ -12,6 +12,8 @@ export default function ProfilePage() {
   const { formatPrice } = useThemeArt();
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
+  const [country, setCountry] = useState('Global');
+  const [isPublic, setIsPublic] = useState(true);
   const [preferredClubId, setPreferredClubId] = useState('');
   const [clubs, setClubs] = useState<Club[]>([]);
   const [collection, setCollection] = useState<{ id: string; player: Player }[]>([]);
@@ -51,6 +53,8 @@ export default function ProfilePage() {
         if (d.profile) {
           setDisplayName(d.profile.display_name ?? '');
           setBio(d.profile.bio ?? '');
+          setCountry(d.profile.country ?? 'Global');
+          setIsPublic(d.profile.is_public ?? true);
           setPreferredClubId(d.profile.preferred_club_id ?? '');
         }
         setCollection(d.collection ?? []);
@@ -69,6 +73,8 @@ export default function ProfilePage() {
         display_name: displayName || 'Club Manager',
         preferred_club_id: preferredClubId || null,
         bio,
+        country: country || 'Global',
+        is_public: isPublic,
       }),
     });
     const d = await res.json();
@@ -200,6 +206,31 @@ export default function ProfilePage() {
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                Country / Community
+              </label>
+              <input
+                type="text"
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                placeholder="India, England, Spain, Brazil..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-black/50 dark:text-white"
+              />
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={isPublic}
+                  onChange={(e) => setIsPublic(e.target.checked)}
+                  className="accent-amber-400"
+                />
+                Public Manager Directory &amp; Activity Visibility
+              </label>
             </div>
           </div>
           <div>
