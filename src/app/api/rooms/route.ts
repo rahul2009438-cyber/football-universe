@@ -14,6 +14,10 @@ const CreateRoomSchema = z.object({
   ai_difficulty: z.enum(['casual', 'standard', 'expert']).default('standard'),
   club_id: z.string().min(1),
   event_id: z.string().uuid().optional().nullable(),
+  region: z.string().max(40).default('Global'),
+  language: z.enum(['en', 'bn', 'hi', 'es', 'fr', 'pt']).default('en'),
+  is_featured: z.boolean().default(false),
+  scheduled_at: z.string().optional().nullable(),
   config: z
     .object({
       starting_budget: z.number().int().min(150).max(5000).default(DEFAULT_ROOM_CONFIG.starting_budget),
@@ -70,19 +74,36 @@ function generateRoomCode(): string {
   return out;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const supabase = await createServerSupabaseClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
+    const { searchParams } = new URL(req.url);
+    const region = (searchParams.get('region') ?? '').trim();
+    const language = (searchParams.get('language') ?? '').trim();
+    const statusFilter = (searchParams.get('status') ?? '').trim();
+
     const admin = createAdminClient();
-    const { data: rooms, error } = await admin
+    let query = admin
       .from('auction_rooms')
-      .select('id, room_code, name, host_user_id, visibility, mode, ai_difficulty, status, config, current_queue_index, player_queue, created_at')
+      .select('id, room_code, name, host_user_id, visibility, mode, ai_difficulty, status, config, current_queue_index, player_queue, region, language, is_featured, scheduled_at, completed_at, created_at')
       .order('created_at', { ascending: false })
-      .limit(35);
+      .limit(50);
+
+    if (region && region !== 'All' && region !== 'Global') {
+      query = query.eq('region', region);
+    }
+    if (language && language !== 'all') {
+      query = query.eq('language', language);
+    }
+    if (statusFilter && statusFilter !== 'all') {
+      query = query.eq('status', statusFilter);
+    }
+
+    const { data: rooms, error } = await query;
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -166,16 +187,10 @@ export async function POST(req: NextRequest) {
       });
       rawCfg.starting_budget = rec.recommended;
     }
+
     const cfg = rawCfg;
-
-    let roomCode = generateRoomCode();
-    for (let retry = 0; retry < 5; retry++) {
-      const { data: clash } = await admin.from('auction_rooms').select('id').eq('room_code', roomCode).maybeSingle();
-      if (!clash) break;
-      roomCode = generateRoomCode();
-    }
-
-    const visibility = parsed.data.mode === 'friends' ? parsed.data.visibility : parsed.data.visibility;
+    const roomCode = generateRoomCode();
+    const visibility = parsed.data.mode === 'friends' ? 'private' : parsed.data.visibility;
 
     const initialPool = buildAuctionPlayerPool((allPlayers ?? []) as Player[], cfg as Partial<RoomConfig>);
 
@@ -193,6 +208,10 @@ export async function POST(req: NextRequest) {
         config: cfg,
         player_queue: initialPool.queueIds,
         event_id: parsed.data.event_id ?? null,
+        region: parsed.data.region ?? 'Global',
+        language: parsed.data.language ?? 'en',
+        is_featured: parsed.data.is_featured ?? false,
+        scheduled_at: parsed.data.scheduled_at ?? null,
       })
       .select()
       .single();
