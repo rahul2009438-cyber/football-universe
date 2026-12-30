@@ -7,6 +7,8 @@ const ProfileUpdateSchema = z.object({
   display_name: z.string().min(2).max(50).optional(),
   preferred_club_id: z.string().nullable().optional(),
   bio: z.string().max(240).optional(),
+  country: z.string().min(2).max(60).optional(),
+  is_public: z.boolean().optional(),
   preferences: z
     .object({
       theme: z.enum(['dark', 'light']).optional(),
@@ -14,6 +16,11 @@ const ProfileUpdateSchema = z.object({
       sound_enabled: z.boolean().optional(),
       sound_volume: z.number().min(0).max(1).optional(),
       currency: z.enum(['EUR', 'USD', 'INR']).optional(),
+      language: z.enum(['en', 'bn', 'hi', 'es', 'fr', 'pt']).optional(),
+      timezone: z.string().max(80).optional(),
+      region: z.string().max(40).optional(),
+      show_activity_public: z.boolean().optional(),
+      dashboard_panels: z.array(z.string()).max(12).optional(),
     })
     .optional(),
 });
@@ -70,6 +77,8 @@ export async function PUT(req: NextRequest) {
           preferred_club_id:
             parsed.data.preferred_club_id !== undefined ? parsed.data.preferred_club_id : existing?.preferred_club_id ?? null,
           bio: parsed.data.bio !== undefined ? parsed.data.bio : existing?.bio ?? '',
+          country: parsed.data.country ?? existing?.country ?? 'Global',
+          is_public: parsed.data.is_public !== undefined ? parsed.data.is_public : existing?.is_public ?? true,
           preferences: parsed.data.preferences
             ? { ...(existing?.preferences ?? {}), ...parsed.data.preferences }
             : existing?.preferences ?? undefined,

@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function GET(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`clubs:${getClientIp(req)}`, 60, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
+
     const admin = createAdminClient();
     const { searchParams } = new URL(req.url);
     const rawSearch = (searchParams.get('q') ?? '').trim();

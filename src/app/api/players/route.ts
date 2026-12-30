@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function GET(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`players:${getClientIp(req)}`, 90, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
+
     const admin = createAdminClient();
     const { searchParams } = new URL(req.url);
 
@@ -55,13 +59,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({
-      players: data ?? [],
-      total: count ?? 0,
-      page,
-      limit,
-      totalPages: Math.max(1, Math.ceil((count ?? 0) / limit)),
-    });
+    return NextResponse.json(
+      {
+        players: data ?? [],
+        total: count ?? 0,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil((count ?? 0) / limit)),
+      },
+      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' } },
+    );
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to fetch players' }, { status: 500 });
   }
