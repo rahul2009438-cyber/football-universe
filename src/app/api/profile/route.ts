@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -59,6 +60,8 @@ export async function PUT(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const rl = checkRateLimit(`profile_put:${user.id}`, 40, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
     const body = await req.json();
     const parsed = ProfileUpdateSchema.safeParse(body);

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Sign in required to manage your private watchlist' }, { status: 401 });
     }
+    const rl = checkRateLimit(`watchlist_write:${user.id}`, 60, 60_000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
     const body = await req.json();
     const parsed = UpsertWatchlistSchema.safeParse(body);
