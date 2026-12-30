@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Bookmark, Camera, Check, Database, Eye, Filter, Palette, Plus, Search, Star, Upload, X } from 'lucide-react';
 import { PlayerCard } from '@/components/PlayerCard';
 import { useThemeArt } from '@/components/ThemeArtProvider';
@@ -189,6 +190,12 @@ export default function PlayersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/players/quality"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+          >
+            <Database className="h-3.5 w-3.5" /> Data Quality Center
+          </Link>
           {/* Art Style Toggle */}
           <div className="inline-flex rounded-xl border border-slate-900/15 bg-white p-1 dark:border-white/15 dark:bg-black/50">
             <button
